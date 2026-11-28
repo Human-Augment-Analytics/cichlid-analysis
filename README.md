@@ -46,6 +46,10 @@ VSCode with the Marimo extension, just like Jupyter.
   predicted spans.
 - `models/mstcn_dlc2action/`: MS-TCN action segmentation (DLC2Action) on pose, pair features
   and DINOv2 crop embeddings
+- `models/rl_fqi/`: offline reinforcement-learning agent (Boosted Fitted Q-Iteration) that labels
+  0.5 s steps and outputs spans directly, without span post-processing rules.
+- `models/rl_deep/`: the same decision process learned with PPO and DDPG (PyTorch) in a replay
+  environment of the annotated videos.
 - `merged_spans_review.py`: review ground-truth circling spans against the source video,
   with buffered pose-overlay previews (drawing functions imported from
   `model_performance_report.py`).
@@ -87,6 +91,24 @@ The notebook samples all positive centers plus nearby negative frames, trains on
 It writes artifacts to `outputs/xgboost/` and standard prediction CSVs to
 `outputs/predictions/xgboost/`. On macOS, run `brew install libomp` first.
 See [models/xgboost/README.md](models/xgboost/README.md) for feature and evaluation details.
+
+### Reinforcement-learning agent
+
+```sh
+uv run python -m models.rl_fqi.train     # outputs/rl_fqi_pairmotion/
+uv run python -m models.rl_fqi.predict   # outputs/predictions/rl_fqi_pairmotion/
+```
+
+The agent trains on complete videos with the `pairmotion` features. Its rewards penalize short,
+split and misplaced spans, so no threshold or minimum-length rule is applied after it. See
+[models/rl_fqi/README.md](models/rl_fqi/README.md).
+
+PPO and DDPG agents on the same decision process (see [models/rl_deep/README.md](models/rl_deep/README.md)):
+
+```sh
+uv run python -m models.rl_deep.train --algorithm ppo    # or ddpg
+uv run python -m models.rl_deep.predict --algorithm ppo
+```
 
 ### Pair-motion feature pipeline
 

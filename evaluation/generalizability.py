@@ -65,6 +65,21 @@ MODELS = {
         'prepare': ['pair', 'pairmotion'],
         'train': ['-m', 'models.actionformer.train', '--features', 'pairmotion'],
         'predict': [['-m', 'models.actionformer.predict', '--features', 'pairmotion']]},
+    # Offline RL agent (Boosted Fitted Q-Iteration) on whole training videos; it outputs spans directly.
+    # The fold's test video replaces the agent's own video-level OOF check, so that is skipped.
+    **{name: {
+        'prepare': ['pair'] + (['pairmotion'] if feature == 'pairmotion' else []),
+        'train': ['-m', 'models.rl_fqi.train', '--features', feature, '--skip-oof'],
+        'annotated_negatives': True,
+        'predict': [['-m', 'models.rl_fqi.predict', '--features', feature]]}
+       for name, feature in (('rl_fqi_pairmotion', 'pairmotion'), ('rl_fqi_turns', 'pairturns'))},
+    # The same decision process learned with PPO and DDPG (models/rl_deep); a GPU is used if present.
+    **{f'rl_{algorithm}_{suffix}': {
+        'prepare': ['pair'] + (['pairmotion'] if feature == 'pairmotion' else []),
+        'train': ['-m', 'models.rl_deep.train', '--algorithm', algorithm, '--features', feature, '--skip-oof'],
+        'annotated_negatives': True,
+        'predict': [['-m', 'models.rl_deep.predict', '--algorithm', algorithm, '--features', feature]]}
+       for algorithm in ('ppo', 'ddpg') for suffix, feature in (('pairmotion', 'pairmotion'), ('turns', 'pairturns'))},
 }
 
 

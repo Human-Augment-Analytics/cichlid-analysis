@@ -1,0 +1,184 @@
+"""The circling-segmentation decision process the agent learns to act in.
+
+Terms
+-----
+step
+    A block of ``STEP`` consecutive frames (15 frames, 0.5 s at 30 fps). The agent makes one
+    decision per step. Step ``t`` covers frames ``t * STEP`` to ``(t + 1) * STEP - 1``.
+mode ``m``
+    The label the agent gave to the previous step: 1 if it was inside a predicted circling span,
+    0 if not. Mode 0 at the first step.
+duration ``d``
+    The number of consecutive steps, up to and including the previous step, that have the
+    current mode. The open predicted span therefore covers steps ``t - d`` to ``t - 1`` when ``m = 1``.
+    The rewards use ``d`` (a closed span's IoU needs its start). The agent does not see it.
+action ``a``
+    The label for step ``t``: 1 circling, 0 not circling.
+step observation
+    The mean of the shared frame features over the frames of one step.
+observation ``o_t``
+    The look-ahead window: the step observations of steps ``t`` to ``t + 3``, concatenated. It covers
+    the 60 frames (2 s) that start at step ``t`` (``Config.window_steps`` in fqi.py).
+agent input
+    The observation and the mode: whether a predicted span is open. The duration is not an input,
+    so for the mismatch penalty the process is partially observed: the agent must infer from the
+    observation whether an open span would match an annotated span.
+
+Dynamics
+--------
+The observations come from the video and do not depend on the agent's actions (they are
+exogenous). The mode and duration change deterministically: ``m' = a``, ``d' = d + 1`` if
+``a == m``, otherwise ``d' = 1``. The rewards depend only on the state, the action and the
+annotated spans. Thus one annotated step gives the exact transition and reward for every
+action and every (mode, duration), which is what makes the learner sample efficient.
+
+Rewards (in units of one correctly labelled step)
+--------------------------------------------------
+* The label of step ``t`` earns ``step_reward`` if it matches the annotation and ``-step_reward`` if
+  not, the same for both labels. ``y_t`` is the annotated circling fraction of the step's frames, so
+  labelling it circling earns ``step_reward * (2 y_t - 1)`` and background ``step_reward * (1 - 2 y_t)``.
+* Each span change, opening (``m = 0``, ``a = 1``) or closing (``m = 1``, ``a = 0``), costs
+  ``switch_cost``.
+* Closing a span (``m = 1``, ``a = 0``), or leaving one open at the last step, costs
+  ``mismatch_cost`` if its frame IoU with every annotated span is below ``match_iou``, and earns
+  ``match_bonus`` otherwise. This approximates segmental F1@50 and replaces the minimum-length and
+  gap-joining rules that the frame models need.
+
+``match_bonus`` is 0 by default. With discounting, a positive bonus is worth more the sooner it is
+paid, so the agent learns to close a span as soon as it covers half of an annotated span, then
+reopen it: every span is split in two. The penalties alone do not reward an early close.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+import numpy as np
+
+STEP = 15
+
+
+@dataclass(frozen=True)
+class Reward:
+    step_reward: float = 1.0
+    switch_cost: float = 2.0
+    match_bonus: float = 0.0
+    mismatch_cost: float = 10.0
+    match_iou: float = 0.5
+
+    def as_dict(self):
+        return asdict(self)
+
+
+def n_steps(frame_count, step=STEP):
+    return -(-int(frame_count) // step)
+
+
+def step_frames(start_step, end_step, frame_count, step=STEP):
+    """Inclusive frame range of the inclusive step range."""
+    return start_step * step, np.minimum((end_step + 1) * step, frame_count) - 1
+
+
+def step_labels(spans, frame_count, step=STEP):
+    """Annotated circling fraction of every step, from inclusive frame spans."""
+    mask = np.zeros(n_steps(frame_count, step) * step, dtype=np.float32)
+    for start, end in spans:
+        mask[start:end + 1] = 1
+    counts = np.full(len(mask) // step, step, dtype=np.float32)
+    counts[-1] = frame_count - (len(counts) - 1) * step
+    return mask.reshape(-1, step).sum(axis=1) / counts
+
+
+def expert_states(labels):
+    """(mode, duration) at every step when following the rounded annotation."""
+    y = (np.asarray(labels) >= 0.5).astype(np.int8)
+    mode = np.r_[0, y[:-1]].astype(np.int8)
+    duration = np.ones(len(y), dtype=np.int64)
+    for t in range(1, len(y)):
+        duration[t] = duration[t - 1] + 1 if t >= 2 and y[t - 1] == y[t - 2] else 1
+    return mode, duration
+
+
+def best_iou(start, end, spans):
+    """Largest inclusive-frame IoU of each predicted (start, end) with merged, sorted spans."""
+    start, end = np.asarray(start, dtype=np.int64), np.asarray(end, dtype=np.int64)
+    best = np.zeros(len(start))
+    if not len(spans) or not len(start):
+        return best
+    spans = np.asarray(spans, dtype=np.int64)
+    lo = np.searchsorted(spans[:, 1], start, side='left')
+    hi = np.searchsorted(spans[:, 0], end, side='right')
+    length = end - start + 1
+    for k in range(int(np.max(hi - lo, initial=0))):
+        index = lo + k
+        valid = index < hi
+        i = np.minimum(index, len(spans) - 1)
+        inter = np.minimum(spans[i, 1], end) - np.maximum(spans[i, 0], start) + 1
+        union = length + spans[i, 1] - spans[i, 0] + 1 - inter
+        best = np.where(valid & (inter > 0), np.maximum(best, inter / union), best)
+    return best
+
+
+def merged_spans(spans):
+    out = []
+    for start, end in sorted(spans):
+        if out and start <= out[-1][1] + 1:
+            out[-1][1] = max(out[-1][1], end)
+        else:
+            out.append([start, end])
+    return np.asarray(out, dtype=np.int64).reshape(-1, 2)
+
+
+def transition(mode, duration, action):
+    mode, duration = np.asarray(mode), np.asarray(duration)
+    action = np.broadcast_to(np.asarray(action, dtype=np.int8), mode.shape)
+    return action.copy(), np.where(action == mode, duration + 1, 1)
+
+
+def rewards(t, mode, duration, action, labels, spans, frame_count, reward, step=STEP):
+    """Reward of taking ``action`` in state (step ``t``, ``mode``, ``duration``); vectorized.
+
+    ``spans`` are the merged inclusive annotated frame spans of the video.
+    """
+    t, mode, duration = np.asarray(t), np.asarray(mode), np.asarray(duration)
+    action = np.broadcast_to(np.asarray(action), t.shape)
+    y = labels[t]
+    # Symmetric: +step_reward per frame-share whose label matches the annotation, -step_reward otherwise.
+    out = reward.step_reward * np.where(action == 1, 2 * y - 1, 1 - 2 * y)
+    out -= np.where(action != mode, reward.switch_cost, 0.0)
+    last = len(labels) - 1
+    close = (mode == 1) & (action == 0)
+    open_at_end = (t == last) & (action == 1)
+    ends = close | open_at_end
+    if ends.any():
+        first_step = np.where(mode == 1, t - duration, t)[ends]
+        last_step = np.where(close, t - 1, t)[ends]
+        start, end = step_frames(first_step, last_step, frame_count, step)
+        matched = best_iou(start, end, spans) >= reward.match_iou
+        out[ends] += np.where(matched, reward.match_bonus, -reward.mismatch_cost)
+    return out
+
+
+def greedy_rollout(q_table):
+    """Act greedily on ``q_table[t, mode, action]``; return actions, modes, durations and advantages."""
+    steps = len(q_table)
+    actions = np.zeros(steps, dtype=np.int8)
+    modes = np.zeros(steps, dtype=np.int8)
+    durations = np.ones(steps, dtype=np.int64)
+    advantage = np.zeros(steps)
+    m, d = 0, 1
+    for t in range(steps):
+        q = q_table[t, m]
+        a = int(q[1] > q[0])
+        modes[t], durations[t], actions[t], advantage[t] = m, d, a, q[1] - q[0]
+        d = d + 1 if a == m else 1
+        m = a
+    return actions, modes, durations, advantage
+
+
+def action_spans(actions, frame_count, step=STEP):
+    """Inclusive frame spans of the runs of circling actions, with their step ranges."""
+    a = np.r_[0, np.asarray(actions, dtype=np.int8), 0]
+    change = np.diff(a)
+    first, last = np.flatnonzero(change == 1), np.flatnonzero(change == -1) - 1
+    start, end = step_frames(first, last, frame_count, step)
+    return [(int(s), int(e), int(f), int(l)) for s, e, f, l in zip(start, end, first, last)]

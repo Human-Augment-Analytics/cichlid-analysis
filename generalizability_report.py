@@ -154,6 +154,11 @@ def _(cv_videos, folds, holdout, metrics):
           default; `lrcv_*` and ActionFormer have no such option. `mean_wall_s` is the mean seconds
           for one fold: training on the fold's training videos plus scoring the test video, without
           shared feature preparation.
+          `rl_fqi_*` is the offline reinforcement-learning agent of `models/rl_fqi` (Boosted Fitted
+          Q-Iteration, trained on the fold's whole training videos with the reviewed negatives). It
+          labels 0.5 s steps and outputs spans directly, so no threshold or minimum span length is
+          applied after it. `rl_fqi_turns` uses the `turns` features of `lrcv_turns` and
+          `xgboost_turns`; `rl_fqi_pairmotion` uses `pairmotion`.
         - **rule-based.** `models/rule_based/predict.py`: the refined rule of
           `models/rule_based/detector.py` (pair closer than 160 px; start at 0.75 turns in 4 s, continue
           above 0.4 turns; pauses under 3 s joined; spans of 2 s or more). It has no training step, so
