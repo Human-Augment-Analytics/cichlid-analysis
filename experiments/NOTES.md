@@ -29,3 +29,9 @@ A causal proxy score at or below 0.7526 refutes the predicted F1@50 gain. Beatin
 Iteration 4 raised mean F1@50 to 0.7617, while frame recall fell to 0.831 overall and 0.707 on 0037_vid.
 Average the DT logits from both orientations to reduce direction-dependent misses and false starts. Both views share one action history and the same eight-step window, with iteration 4's training and opening threshold.
 A causal proxy score at or below 0.7617 refutes the predicted gain. The benchmark bar is above 0.793.
+
+### Iteration 6 — DT loss weighting at bout starts
+
+Iteration 5 reached 0.7679 F1@50 with frame precision of 0.920 and recall of 0.809, and predicted fewer bouts than annotated on four of six videos.
+Give four times the training weight to opening actions at annotated bout starts so rare opening decisions have more influence on the loss. Keep iteration 5's augmentation, eight-step window, mirrored inference and opening threshold.
+A causal proxy score at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.

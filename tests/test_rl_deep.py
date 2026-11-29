@@ -113,6 +113,39 @@ class DecisionTransformerDataTests(unittest.TestCase):
         np.testing.assert_array_equal(short_pause_mask(labels), expected)
         np.testing.assert_array_equal(short_pause_mask(np.zeros(5)), np.zeros(5, dtype=bool))
 
+    def test_bout_start_loss_weights_only_correct_opening_actions(self):
+        root = Path(__file__).resolve().parents[1]
+        code = dedent('''
+            import numpy as np
+            import torch
+
+            from models.rl_deep.dt import DTConfig, action_loss, bout_start_mask, short_pause_mask
+
+            labels = np.array([0.5, 1, 0.25, 1, 0, 1, 0, 1])
+            starts = bout_start_mask(labels)
+            np.testing.assert_array_equal(np.flatnonzero(starts), [0, 3, 5, 7])
+            assert not bout_start_mask(np.zeros(3)).any()
+            starts = torch.from_numpy(starts)[None, :]
+            pauses = torch.from_numpy(short_pause_mask(labels))[None, :]
+
+            previous = torch.tensor([[0, 1, 1, 0, 0, 1, 0, 0]])
+            target = torch.tensor([[1, 1, 0, 0, 1, 1, 0, 1]])
+            logits = torch.stack([torch.zeros(8), torch.linspace(-2, 2, 8)], dim=-1)[None, :]
+            step_loss = torch.nn.functional.cross_entropy(logits[0], target[0], reduction='none')
+            start_weights = torch.tensor([4, 1, 1, 1, 1, 1, 1, 4])
+            combined_weights = torch.tensor([4, 1, 5, 1, 1, 1, 5, 4])
+            config = DTConfig(bout_start_loss_weight=4, pause_loss_weight=5)
+            torch.testing.assert_close(action_loss(logits, target, previous, config), step_loss.mean())
+            torch.testing.assert_close(action_loss(logits, target, previous, config, bout_starts=starts),
+                                       (step_loss * start_weights).sum() / start_weights.sum())
+            torch.testing.assert_close(action_loss(logits, target, previous, config, pauses, starts),
+                                       (step_loss * combined_weights).sum() / combined_weights.sum())
+        ''')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root,
+                                env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
     def test_noise_free_behaviour_is_the_expert_and_noise_adds_errors(self):
         video = synthetic_videos(1)[0]
         expert = (video.labels >= 0.5).astype(np.int8)

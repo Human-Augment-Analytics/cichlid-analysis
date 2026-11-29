@@ -100,6 +100,7 @@ class DTConfig:
     bout_open_margin: float = 0.0
     pause_loss_weight: float = 1.0  # Loss multiplier for background targets in short annotated inter-bout gaps.
     mirror_inference: int = 0  # 1 averages the logits of the original and mirrored observations.
+    bout_start_loss_weight: float = 1.0  # Loss multiplier for opening actions at annotated starts.
 
 
 def moments(arrays):
@@ -137,6 +138,32 @@ def short_pause_mask(labels):
         if stop - start <= 4:  # Four 0.5 s steps.
             mask[start:stop] = True
     return mask
+
+
+def bout_start_mask(labels):
+    """First circling step of each annotated bout."""
+    first, _ = runs(labels >= 0.5)
+    mask = np.zeros(len(labels), dtype=bool)
+    mask[first] = True
+    return mask
+
+
+def action_loss(logits, target, previous, config, pauses=None, bout_starts=None):
+    from torch.nn.functional import cross_entropy
+
+    if pauses is None and bout_starts is None:
+        return cross_entropy(logits.reshape(-1, 2), target.reshape(-1))
+
+    step_loss = cross_entropy(logits.reshape(-1, 2), target.reshape(-1), reduction='none').reshape_as(target)
+    weights = 1.0
+    if pauses is not None:
+        # Noisy trajectories sometimes label an annotated pause as circling.
+        weights = weights + (config.pause_loss_weight - 1) * (pauses & (target == 0))
+    if bout_starts is not None:
+        # A noisy trajectory may miss an annotated start or already have the bout open.
+        opening = bout_starts & (previous == 0) & (target == 1)
+        weights = weights + (config.bout_start_loss_weight - 1) * opening
+    return (step_loss * weights).sum() / weights.sum()
 
 
 def corrupted_actions(expert, noise, rng, reviewed=None):
@@ -361,6 +388,8 @@ class DecisionTransformerAgent(DeepAgent):
         cfg, dev = self.config, device()
         if not np.isfinite(cfg.pause_loss_weight) or cfg.pause_loss_weight < 1:
             raise ValueError('pause_loss_weight must be finite and at least 1')
+        if not np.isfinite(cfg.bout_start_loss_weight) or cfg.bout_start_loss_weight < 1:
+            raise ValueError('bout_start_loss_weight must be finite and at least 1')
         obs = self.prepare(videos)
         net = self.nets['dt']
         rng = np.random.default_rng(cfg.seed)
@@ -381,6 +410,10 @@ class DecisionTransformerAgent(DeepAgent):
         if cfg.pause_loss_weight > 1:
             pauses = [np.pad(short_pause_mask(video.labels), (0, pad)) for video in videos]
             pause_rows = torch.from_numpy(np.concatenate(pauses)).to(dev)
+        bout_start_rows = None
+        if cfg.bout_start_loss_weight > 1:
+            bout_starts = [np.pad(bout_start_mask(video.labels), (0, pad)) for video in videos]
+            bout_start_rows = torch.from_numpy(np.concatenate(bout_starts)).to(dev)
         lengths = np.array([len(o) for o in obs])
         video_p = lengths / lengths.sum()
         near = [near_steps(v, cfg.near_steps) for v in videos]
@@ -407,15 +440,11 @@ class DecisionTransformerAgent(DeepAgent):
             variant = torch.from_numpy(rng.integers(cfg.variants, size=cfg.batch)).to(dev)[:, None]
             states = table[rows[..., None] + look].reshape(cfg.batch, context, -1)
             target = actions[variant, rows]
-            logits = net(states, previous[variant, rows], returns[variant, rows])
-            if pause_rows is None:
-                loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), target.reshape(-1))
-            else:
-                step_loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), target.reshape(-1),
-                                                              reduction='none').reshape_as(target)
-                # Noisy trajectories sometimes label an annotated pause as circling.
-                weights = 1 + (cfg.pause_loss_weight - 1) * (pause_rows[rows] & (target == 0))
-                loss = (step_loss * weights).sum() / weights.sum()
+            history = previous[variant, rows]
+            logits = net(states, history, returns[variant, rows])
+            loss = action_loss(logits, target, history, cfg,
+                               pauses=None if pause_rows is None else pause_rows[rows],
+                               bout_starts=None if bout_start_rows is None else bout_start_rows[rows])
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)
