@@ -1,7 +1,7 @@
 {
-  "name": "iter09_dt_pair_context_sampling",
+  "name": "iter10_dt_bout_length_loss",
   "algorithm": "dt",
-  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--mirror-inference", "1", "--low-track-context-weight", "0.2"],
+  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--mirror-inference", "1", "--bout-length-loss-power", "1"],
   "augment": {"margin_s": 290, "background_share": 0.05, "chunk_s": 60},
-  "hypothesis": "Sampling fewer ordinary DT training windows dominated by background with fewer than two tracked fish should raise F1@50 over iteration 5 by giving the policy more practice distinguishing circling from two-fish background."
+  "hypothesis": "Giving each annotated bout of at least two seconds equal total circling loss weight should raise mean F1@50 over iteration 5 by recovering shorter bouts that contribute less to the per-step loss."
 }

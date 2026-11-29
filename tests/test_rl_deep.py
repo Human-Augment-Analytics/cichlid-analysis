@@ -11,8 +11,9 @@ import numpy as np
 
 from evaluation.metrics import evaluate_video
 from models.rl_deep.ddpg import DDPGAgent, DDPGConfig, Replay
-from models.rl_deep.dt import (DecisionTransformerAgent, DTConfig, context_start_cdf, corrupted_actions,
-                               discounted_returns, short_pause_mask, trajectory_returns, trajectory_states)
+from models.rl_deep.dt import (DecisionTransformerAgent, DTConfig, bout_length_weights, context_start_cdf,
+                               corrupted_actions, discounted_returns, short_pause_mask, trajectory_returns,
+                               trajectory_states)
 from models.rl_deep.nfqi import NeuralFQI, NFQIConfig
 from models.rl_deep.env import EXTRA_INPUTS, ReplayEnv, encode, normalization, normalized, table_inputs
 from models.rl_deep.ppo import PPOAgent, PPOConfig
@@ -106,6 +107,21 @@ class EnvironmentTests(unittest.TestCase):
 
 
 class DecisionTransformerDataTests(unittest.TestCase):
+    def test_bout_length_weights_balance_events_and_preserve_total_circling_weight(self):
+        short = np.array([0, 0.5, 1, 1, 1, 0.25, 1])
+        long = np.r_[np.ones(8), 0]
+        background = np.zeros(3)
+        short_weights, long_weights, background_weights = bout_length_weights([short, long, background], power=1)
+
+        self.assertAlmostEqual(float(short_weights[1:5].sum()), float(long_weights[:8].sum()), places=6)
+        total_circling_weight = short_weights[1:5].sum() + long_weights[:8].sum() + short_weights[-1]
+        self.assertAlmostEqual(float(total_circling_weight), 13.0, places=5)
+        self.assertEqual(short_weights[-1], short_weights[1])
+        np.testing.assert_array_equal(short_weights[[0, 5]], 1)
+        np.testing.assert_array_equal(long_weights[-1:], 1)
+        np.testing.assert_array_equal(background_weights, 1)
+        np.testing.assert_array_equal(bout_length_weights([background], power=1)[0], 1)
+
     def test_training_context_sampling_downweights_only_low_track_background(self):
         tracks = np.array([0, 1.49, 1.49, 1.5, np.nan, 0, 1])
         obs = np.column_stack([np.zeros(len(tracks)), tracks])
@@ -122,7 +138,7 @@ class DecisionTransformerDataTests(unittest.TestCase):
         np.testing.assert_array_equal(short_pause_mask(labels), expected)
         np.testing.assert_array_equal(short_pause_mask(np.zeros(5)), np.zeros(5, dtype=bool))
 
-    def test_bout_start_loss_weights_only_correct_opening_actions(self):
+    def test_action_loss_weights_selected_targets(self):
         root = Path(__file__).resolve().parents[1]
         code = dedent('''
             import numpy as np
@@ -149,6 +165,12 @@ class DecisionTransformerDataTests(unittest.TestCase):
                                        (step_loss * start_weights).sum() / start_weights.sum())
             torch.testing.assert_close(action_loss(logits, target, previous, config, pauses, starts),
                                        (step_loss * combined_weights).sum() / combined_weights.sum())
+
+            # An annotated bout's weight applies only where the sampled trajectory labels it circling.
+            bout_weights = torch.tensor([[2, 2, 1, 0.5, 1, 0.5, 1, 0.5]])
+            active_weights = torch.tensor([2, 2, 1, 1, 1, 0.5, 1, 0.5])
+            torch.testing.assert_close(action_loss(logits, target, previous, config, bout_weights=bout_weights),
+                                       (step_loss * active_weights).sum() / active_weights.sum())
         ''')
         result = subprocess.run([sys.executable, '-c', code], cwd=root,
                                 env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},

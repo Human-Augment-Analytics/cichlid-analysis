@@ -51,6 +51,8 @@ training videos only and saved with the model.
 
 With ``low_track_context_weight < 1``, ordinary training windows are sampled in proportion to their mean step
 weight. Background steps outside reviewed intervals receive the lower weight when their track count is below 1.5.
+With ``bout_length_loss_power > 0``, circling targets inside annotated bouts are weighted by inverse bout
+length to that power. The weights are normalized across the training annotations to keep their mean at one.
 
 Prediction (``rollout``) is exact and blockwise. It guesses that the action stays the same for the
 next ``rollout_block`` steps and predicts all of them in one batch. Because attention is causal,
@@ -111,6 +113,7 @@ class DTConfig:
     bout_open_on_two_positive: int = 0
     action_history_dropout: float = 0.0
     low_track_context_weight: float = 1.0
+    bout_length_loss_power: float = 0.0  # 1 gives each annotated bout at least 2 s long equal total weight.
 
 
 def moments(arrays):
@@ -158,10 +161,31 @@ def bout_start_mask(labels):
     return mask
 
 
-def action_loss(logits, target, previous, config, pauses=None, bout_starts=None):
+def bout_length_weights(labels_by_video, power):
+    """Fold-normalized weights for annotated circling steps, with unit weight in background."""
+    weights_by_video = []
+    circling_count, circling_weight = 0, 0.0
+    for labels in labels_by_video:
+        weights = np.zeros(len(labels), dtype=np.float32)
+        first, last = runs(labels >= 0.5)
+        for start, end in zip(first, last):
+            length = int(end - start + 1)
+            # Keep bouts of one or two borderline steps from dominating a training batch.
+            weight = max(length, 4) ** -power
+            weights[start:end + 1] = weight
+            circling_count += length
+            circling_weight += length * weight
+        weights_by_video.append(weights)
+
+    scale = circling_count / circling_weight if circling_count else 1.0
+    return [np.where(weights > 0, weights * scale, 1.0) for weights in weights_by_video]
+
+
+def action_loss(logits, target, previous, config, pauses=None, bout_starts=None, bout_weights=None):
+    import torch
     from torch.nn.functional import cross_entropy
 
-    if pauses is None and bout_starts is None:
+    if pauses is None and bout_starts is None and bout_weights is None:
         return cross_entropy(logits.reshape(-1, 2), target.reshape(-1))
 
     step_loss = cross_entropy(logits.reshape(-1, 2), target.reshape(-1), reduction='none').reshape_as(target)
@@ -173,6 +197,8 @@ def action_loss(logits, target, previous, config, pauses=None, bout_starts=None)
         # A noisy trajectory may miss an annotated start or already have the bout open.
         opening = bout_starts & (previous == 0) & (target == 1)
         weights = weights + (config.bout_start_loss_weight - 1) * opening
+    if bout_weights is not None:
+        weights = weights * torch.where(target == 1, bout_weights, 1.0)
     return (step_loss * weights).sum() / weights.sum()
 
 
@@ -422,6 +448,8 @@ class DecisionTransformerAgent(DeepAgent):
             raise ValueError('bout_start_loss_weight must be finite and at least 1')
         if not 0 < cfg.low_track_context_weight <= 1:
             raise ValueError('low_track_context_weight must be greater than 0 and at most 1')
+        if not 0 <= cfg.bout_length_loss_power <= 1:
+            raise ValueError('bout_length_loss_power must be between 0 and 1')
         track_index = None
         if cfg.low_track_context_weight < 1:
             if 'track_count_trailing30' not in self.columns:
@@ -451,6 +479,11 @@ class DecisionTransformerAgent(DeepAgent):
         if cfg.bout_start_loss_weight > 1:
             bout_starts = [np.pad(bout_start_mask(video.labels), (0, pad)) for video in videos]
             bout_start_rows = torch.from_numpy(np.concatenate(bout_starts)).to(dev)
+        bout_weight_rows = None
+        if cfg.bout_length_loss_power:
+            weights = bout_length_weights([video.labels for video in videos], cfg.bout_length_loss_power)
+            padded_weights = [np.pad(row, (0, pad), constant_values=1.0) for row in weights]
+            bout_weight_rows = torch.from_numpy(np.concatenate(padded_weights)).to(dev)
         lengths = np.array([len(o) for o in obs])
         video_p = lengths / lengths.sum()
         near = [near_steps(v, cfg.near_steps) for v in videos]
@@ -486,7 +519,8 @@ class DecisionTransformerAgent(DeepAgent):
             logits = net(states, history, returns[variant, rows])
             loss = action_loss(logits, target, history, cfg,
                                pauses=None if pause_rows is None else pause_rows[rows],
-                               bout_starts=None if bout_start_rows is None else bout_start_rows[rows])
+                               bout_starts=None if bout_start_rows is None else bout_start_rows[rows],
+                               bout_weights=None if bout_weight_rows is None else bout_weight_rows[rows])
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)

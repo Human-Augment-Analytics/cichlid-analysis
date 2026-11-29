@@ -56,3 +56,10 @@ Iteration 8 fell to 0.7478 F1@50. The partial rerun of iteration 5 found all 40 
 In the ordinary sampler, weight each window by the average of its step weights. Give unreviewed background below 1.5 tracked fish weight 0.2 and all other steps weight 1.
 This directs more training toward distinguishing bouts from two-fish background while keeping iteration 5's event-focused sampling, augmentation, and live decoder.
 A causal mean F1@50 at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.
+
+### Iteration 10 — DT loss weighting by bout length
+
+Iteration 9 scored 0.7575 F1@50, so iteration 5 at 0.7679 is the control.
+Weight circling targets in annotated bouts by inverse bout length with a four-step floor and normalize the weights across the training fold.
+Each bout of at least two seconds contributes the same total annotated circling weight, giving shorter bouts more influence while keeping the live decoder and augmentation from iteration 5.
+A causal mean F1@50 at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.
