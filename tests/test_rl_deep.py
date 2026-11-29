@@ -258,6 +258,54 @@ class DecisionTransformerDataTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
 
+    def test_mirrored_dt_rollout_uses_one_causal_action_history(self):
+        root = Path(__file__).resolve().parents[1]
+        code = dedent('''
+            import numpy as np
+            import torch
+
+            from models.rl_deep.dt import DecisionTransformerAgent, DTConfig
+            from models.rl_fqi.mdp import STEP
+
+            class ReadLastObservation(torch.nn.Module):
+                def forward(self, states, previous, returns):
+                    signal, lower, upper = states[..., -3:].unbind(dim=-1)
+                    score = signal + 2 * lower + upper + 0.4 * previous
+                    return torch.stack([torch.zeros_like(score), score], dim=-1)
+
+            columns = ['signal', 'angle_rad_s_min', 'angle_rad_s_max']
+            config = DTConfig(window_steps=8, context_steps=4, bout_open_margin=0.7, mirror_inference=1)
+            agent = DecisionTransformerAgent(config, columns=columns)
+            agent.mean, agent.std = np.zeros(3, np.float32), np.ones(3, np.float32)
+            agent.nets = {'dt': ReadLastObservation()}
+            scores = np.array([0.3, 0.6, 1.0, 0.4, 0.2, -0.6, 0.4, 1.1, 0.25, -0.6])
+            obs = np.zeros((len(scores) + 7, 3), dtype=np.float32)
+            obs[7:] = np.column_stack([scores + 1, np.full(len(scores), -0.5), np.full(len(scores), 1.5)])
+
+            spans, rollout = agent.predict_spans(obs, len(obs) * STEP)
+            expected = [0, 0, 1, 1, 1, 0, 0, 1, 1, 0] + [0] * 7
+            np.testing.assert_array_equal(rollout['action'], expected)
+            np.testing.assert_allclose(rollout['advantage'][:len(scores)],
+                                       scores + 0.4 * np.array([0] + expected[:len(scores) - 1]), atol=1e-6)
+            assert [(start, end) for start, end, _ in spans] == [(2 * STEP, 5 * STEP - 1), (7 * STEP, 9 * STEP - 1)]
+
+            reflected = obs[:, [0, 2, 1]] * np.array([1, -1, -1])
+            reflected_actions, reflected_advantage = agent.rollout(reflected, block=1)
+            np.testing.assert_array_equal(reflected_actions, rollout['action'])
+            np.testing.assert_allclose(reflected_advantage, rollout['advantage'])
+            for t in range(len(scores)):
+                _, prefix = agent.predict_spans(obs[:t + 8], (t + 8) * STEP)
+                np.testing.assert_array_equal(prefix['action'][:t + 1], rollout['action'][:t + 1])
+
+            agent.config.mirror_inference = 0
+            assert agent.rollout(obs)[0][0] == 1
+            assert agent.rollout(reflected)[0][0] == 0
+        ''')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root,
+                                env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
 
 def check_learning(name, network='mlp', mode_encoding='input'):
     """Fit one agent on a synthetic video and check it on another; raises on failure."""

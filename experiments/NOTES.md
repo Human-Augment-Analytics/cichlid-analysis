@@ -23,3 +23,9 @@ Short-pause weighting scored 0.7491 F1@50, so iteration 4 uses iteration 2 as it
 Widen the event margin from 30 to 290 s to expose the DT to more of the background it sees live.
 The retained circling share falls from 27.8–31.6% to 12.3–14.1%, and all three folds retain the 64-step training context.
 A causal proxy score at or below 0.7526 refutes the predicted F1@50 gain. Beating the benchmark requires a score above 0.793.
+
+### Iteration 5 — DT inference on original and mirrored observations
+
+Iteration 4 raised mean F1@50 to 0.7617, while frame recall fell to 0.831 overall and 0.707 on 0037_vid.
+Average the DT logits from both orientations to reduce direction-dependent misses and false starts. Both views share one action history and the same eight-step window, with iteration 4's training and opening threshold.
+A causal proxy score at or below 0.7617 refutes the predicted gain. The benchmark bar is above 0.793.

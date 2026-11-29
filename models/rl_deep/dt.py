@@ -51,6 +51,8 @@ next ``rollout_block`` steps and predicts all of them in one batch. Because atte
 the predictions up to the first wrong guess, and that one too, equal those of a step-by-step
 rollout. The next block starts after it. Opening a bout requires a circling logit advantage
 above ``bout_open_margin``. Continuing an open bout requires a positive advantage.
+With ``mirror_inference=1``, the original and mirrored observations share one previous-action
+history, and the policy averages their logits before choosing each action.
 """
 from __future__ import annotations
 
@@ -62,6 +64,7 @@ import numpy as np
 
 from models.rl_deep.base import DeepAgent, device
 from models.rl_deep.env import normalized
+from models.rl_fqi.augment import mirror_map
 from models.rl_fqi.mdp import STEP, Reward, action_spans, rewards
 
 
@@ -96,6 +99,7 @@ class DTConfig:
     recovery_variants: int = 0
     bout_open_margin: float = 0.0
     pause_loss_weight: float = 1.0  # Loss multiplier for background targets in short annotated inter-bout gaps.
+    mirror_inference: int = 0  # 1 averages the logits of the original and mirrored observations.
 
 
 def moments(arrays):
@@ -437,9 +441,19 @@ class DecisionTransformerAgent(DeepAgent):
 
         cfg, dev, net = self.config, device(), self.nets['dt']
         net.eval()
-        x = self.inputs(obs)
-        total = len(x)
-        table = torch.from_numpy(np.vstack([x, np.zeros((cfg.window_steps - 1, x.shape[1]), np.float32)])).to(dev)
+        if cfg.mirror_inference not in (0, 1):
+            raise ValueError('mirror_inference must be 0 or 1')
+        obs = np.asarray(obs, dtype=np.float32)
+        total = len(obs)
+        views = [obs]
+        if cfg.mirror_inference:
+            source, sign = mirror_map(self.columns)
+            views.append(obs[:, source] * sign)
+        tables = []
+        for view in views:
+            x = self.inputs(view)
+            padded = np.pad(x, ((0, cfg.window_steps - 1), (0, 0)))
+            tables.append(torch.from_numpy(padded).to(dev))
         context = min(cfg.context_steps, total)
         block = block or cfg.rollout_block
         offsets = torch.arange(context, device=dev)
@@ -457,10 +471,17 @@ class DecisionTransformerAgent(DeepAgent):
                 j = np.arange(t, t + n)
                 first = np.maximum(0, j - context + 1)  # causal: a step before the context end reads window 0
                 rows = torch.from_numpy(first).to(dev)[:, None] + offsets
-                states = table[rows[..., None] + look].reshape(n, context, -1)
+                window_rows = rows[..., None] + look
+                previous_actions = previous[rows]
                 returns = torch.full((n, context), cfg.target_return / cfg.return_scale, device=dev)
-                logits = net(states, previous[rows], returns)
-                logits = logits[torch.arange(n, device=dev), torch.from_numpy(j - first).to(dev)].cpu().numpy()
+                batch_rows = torch.arange(n, device=dev)
+                last = torch.from_numpy(j - first).to(dev)
+                view_logits = []
+                for table in tables:
+                    states = table[window_rows].reshape(n, context, -1)
+                    view_logits.append(net(states, previous_actions, returns)[batch_rows, last])
+                logits = view_logits[0] if len(view_logits) == 1 else (view_logits[0] + view_logits[1]) * 0.5
+                logits = logits.cpu().numpy()
                 difference = logits[:, 1] - logits[:, 0]
                 threshold = 0.0 if guess else cfg.bout_open_margin
                 predicted = (difference > threshold).astype(np.int8)
