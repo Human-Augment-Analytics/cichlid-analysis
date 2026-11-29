@@ -1,7 +1,7 @@
 {
-  "name": "iter06_dt_bout_start_loss",
+  "name": "iter07_dt_two_positive_open",
   "algorithm": "dt",
-  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--mirror-inference", "1", "--bout-start-loss-weight", "4"],
+  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--mirror-inference", "1", "--bout-open-on-two-positive", "1"],
   "augment": {"margin_s": 290, "background_share": 0.05, "chunk_s": 60},
-  "hypothesis": "Giving correct opening actions at annotated bout starts four times the DT training weight should raise F1@50 over iteration 5 by recovering missed bouts and reducing late starts."
+  "hypothesis": "Letting two consecutive positive DT scores open a bout on the second step should raise F1@50 over iteration 5 by recovering sustained bouts with weak opening evidence."
 }

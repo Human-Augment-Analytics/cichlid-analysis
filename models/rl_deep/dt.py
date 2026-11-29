@@ -49,8 +49,9 @@ training videos only and saved with the model.
 Prediction (``rollout``) is exact and blockwise. It guesses that the action stays the same for the
 next ``rollout_block`` steps and predicts all of them in one batch. Because attention is causal,
 the predictions up to the first wrong guess, and that one too, equal those of a step-by-step
-rollout. The next block starts after it. Opening a bout requires a circling logit advantage
-above ``bout_open_margin``. Continuing an open bout requires a positive advantage.
+rollout. The next block starts after it. A circling logit advantage above ``bout_open_margin``
+opens a bout immediately. With ``bout_open_on_two_positive=1``, two consecutive positive advantages
+can also open a bout on the second step. Continuing an open bout requires a positive advantage.
 With ``mirror_inference=1``, the original and mirrored observations share one previous-action
 history, and the policy averages their logits before choosing each action.
 """
@@ -101,6 +102,7 @@ class DTConfig:
     pause_loss_weight: float = 1.0  # Loss multiplier for background targets in short annotated inter-bout gaps.
     mirror_inference: int = 0  # 1 averages the logits of the original and mirrored observations.
     bout_start_loss_weight: float = 1.0  # Loss multiplier for opening actions at annotated starts.
+    bout_open_on_two_positive: int = 0
 
 
 def moments(arrays):
@@ -472,6 +474,8 @@ class DecisionTransformerAgent(DeepAgent):
         net.eval()
         if cfg.mirror_inference not in (0, 1):
             raise ValueError('mirror_inference must be 0 or 1')
+        if cfg.bout_open_on_two_positive not in (0, 1):
+            raise ValueError('bout_open_on_two_positive must be 0 or 1')
         obs = np.asarray(obs, dtype=np.float32)
         total = len(obs)
         views = [obs]
@@ -513,7 +517,13 @@ class DecisionTransformerAgent(DeepAgent):
                 logits = logits.cpu().numpy()
                 difference = logits[:, 1] - logits[:, 0]
                 threshold = 0.0 if guess else cfg.bout_open_margin
-                predicted = (difference > threshold).astype(np.int8)
+                predicted = difference > threshold
+                if not guess and cfg.bout_open_on_two_positive:
+                    # A block's first prediction uses the last committed advantage. Within the block,
+                    # guesses and their advantages are exact up to the first action change.
+                    positive = difference > 0
+                    preceding_positive = np.r_[t > 0 and advantage[t - 1] > 0, positive[:-1]]
+                    predicted |= preceding_positive & positive
                 wrong = np.flatnonzero(predicted != guess)
                 keep = int(wrong[0]) + 1 if len(wrong) else n
                 actions[t:t + keep], advantage[t:t + keep] = predicted[:keep], difference[:keep]

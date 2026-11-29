@@ -285,6 +285,22 @@ class DecisionTransformerDataTests(unittest.TestCase):
             for t in range(len(scores)):
                 _, prefix = agent.predict_spans(obs[:t + 8], (t + 8) * STEP)
                 np.testing.assert_array_equal(prefix['action'][:t + 1], rollout['action'][:t + 1])
+
+            # Only consecutive weak positives open a bout. A strong score can still open immediately.
+            agent.config.bout_open_on_two_positive = 1
+            scores = [0.4, -0.1, 0.2, 0.3, 0.2, -0.2, 1.1, 0.25, -0.1]
+            obs = np.array([0.0] * 7 + scores, dtype=np.float32)[:, None]
+            expected = [0, 0, 0, 1, 1, 0, 1, 1, 0] + [0] * 7
+            for block in (1, 3, 64):
+                actions, advantage = agent.rollout(obs, block=block)
+                np.testing.assert_array_equal(actions, expected)
+                np.testing.assert_allclose(advantage[:len(scores)], scores)
+            spans, rollout = agent.predict_spans(obs, len(obs) * STEP)
+            np.testing.assert_array_equal(rollout['action'], expected)
+            assert [(start, end) for start, end, _ in spans] == [(3 * STEP, 5 * STEP - 1), (6 * STEP, 8 * STEP - 1)]
+            for t in range(len(scores)):
+                _, prefix = agent.predict_spans(obs[:t + 8], (t + 8) * STEP)
+                np.testing.assert_array_equal(prefix['action'][:t + 1], rollout['action'][:t + 1])
         ''')
         result = subprocess.run([sys.executable, '-c', code], cwd=root,
                                 env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},

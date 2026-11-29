@@ -35,3 +35,10 @@ A causal proxy score at or below 0.7617 refutes the predicted gain. The benchmar
 Iteration 5 reached 0.7679 F1@50 with frame precision of 0.920 and recall of 0.809, and predicted fewer bouts than annotated on four of six videos.
 Give four times the training weight to opening actions at annotated bout starts so rare opening decisions have more influence on the loss. Keep iteration 5's augmentation, eight-step window, mirrored inference and opening threshold.
 A causal proxy score at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.
+
+### Iteration 7 — DT opening on consecutive positive scores
+
+Iteration 6 raised frame recall to 0.845 and lowered F1@50 to 0.7579, so iteration 5 is the control for this run.
+Keep the 0.7 immediate opening margin and allow two consecutive positive logit advantages to open on the second step.
+The previous advantage is already available within the 4 s limit. Repeated weak evidence can recover a bout while an isolated weak score leaves it closed.
+A causal mean F1@50 at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.
