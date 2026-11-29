@@ -61,3 +61,70 @@ class FilterTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+REAL = ['track_count', 'pair_count', 'Nose_mean', 'turn_mean', 'centroid_distance_px_mean', 'dist_nose1_tailtip2_px_min',
+        'dist_nose2_tailtip1_px_min', 'd_heading_1_rad_s_mean', 'd_heading_2_rad_s_mean', 'd_orbital_rad_s_mean',
+        'orbital_rad_sin_min', 'orbital_rad_sin_max', 'orbital_rad_cos_mean', 'rel_heading_rad_sin_min',
+        'rel_heading_rad_sin_max', 'rel_heading_rad_cos_mean', 'bearing_1_rad_sin_mean', 'bearing_2_rad_sin_mean',
+        'rule_closest_dist_px', 'rule_orbit_rate', 'rule_close', 'rule_turns_4s']
+
+
+def real_video(steps=2000, seed=0):
+    rng = np.random.default_rng(seed)
+    obs = rng.normal(size=(steps, len(REAL))).astype(np.float32)
+    obs[:, :2] = rng.integers(0, 4, size=(steps, 2))
+    return Video.from_spans('v', obs, steps * STEP, [(300 * STEP, 400 * STEP - 1), (1500 * STEP, 1560 * STEP - 1)])
+
+
+class AugmentationTests(unittest.TestCase):
+    def test_swap_exchanges_fish_and_is_its_own_inverse(self):
+        from models.rl_fqi.augment import swapped
+        v = real_video()
+        s = swapped(v, REAL)
+        i = REAL.index
+        np.testing.assert_array_equal(s.obs[:, i('d_heading_1_rad_s_mean')], v.obs[:, i('d_heading_2_rad_s_mean')])
+        np.testing.assert_array_equal(s.obs[:, i('dist_nose1_tailtip2_px_min')], v.obs[:, i('dist_nose2_tailtip1_px_min')])
+        np.testing.assert_array_equal(s.obs[:, i('orbital_rad_sin_min')], -v.obs[:, i('orbital_rad_sin_max')])
+        np.testing.assert_array_equal(s.obs[:, i('orbital_rad_cos_mean')], -v.obs[:, i('orbital_rad_cos_mean')])
+        np.testing.assert_array_equal(s.obs[:, i('rel_heading_rad_cos_mean')], v.obs[:, i('rel_heading_rad_cos_mean')])
+        np.testing.assert_array_equal(s.obs[:, i('d_orbital_rad_s_mean')], v.obs[:, i('d_orbital_rad_s_mean')])
+        np.testing.assert_array_equal(swapped(s, REAL).obs, v.obs)
+
+    def test_speed_rescales_time_rates_and_spans(self):
+        from models.rl_fqi.augment import time_scaled
+        v = real_video()
+        f = time_scaled(v, REAL, 1.25)
+        self.assertEqual(len(f.obs), 1600)
+        self.assertEqual(len(f.labels), len(f.obs))
+        self.assertAlmostEqual((f.labels >= 0.5).sum() / (v.labels >= 0.5).sum(), 0.8, delta=0.02)
+        i = REAL.index
+        np.testing.assert_allclose(f.obs[10, i('rule_orbit_rate')], 1.25 * v.obs[12, i('rule_orbit_rate')], rtol=1e-6)
+        np.testing.assert_allclose(f.obs[10, i('orbital_rad_sin_min')], v.obs[12, i('orbital_rad_sin_min')])
+        np.testing.assert_array_equal(f.obs[:, i('track_count')], v.obs[np.minimum(np.rint(np.arange(1600) * 1.25)
+                                                                                  .astype(int), 1999), 0])
+
+    def test_zoom_dropout_and_noise_touch_only_their_columns(self):
+        from models.rl_fqi.augment import noisy, track_dropout, zoomed
+        v = real_video()
+        i = REAL.index
+        z = zoomed(v, REAL, 1.1)
+        np.testing.assert_allclose(z.obs[:, i('rule_closest_dist_px')], 1.1 * v.obs[:, i('rule_closest_dist_px')], rtol=1e-6)
+        np.testing.assert_array_equal(z.obs[:, i('turn_mean')], v.obs[:, i('turn_mean')])
+        d = track_dropout(v, REAL, 0.2, np.random.default_rng(0))
+        gap = np.isnan(d.obs[:, i('centroid_distance_px_mean')])
+        self.assertTrue(0.05 < gap.mean() < 0.4)
+        self.assertTrue(np.all(d.obs[gap, i('pair_count')] == 0) and np.all(d.obs[gap, i('track_count')] <= 1))
+        np.testing.assert_array_equal(d.obs[:, i('Nose_mean')], v.obs[:, i('Nose_mean')])
+        np.testing.assert_array_equal(d.labels, v.labels)
+        n = noisy(v, REAL, 0.1, np.random.default_rng(0))
+        np.testing.assert_array_equal(n.obs[:, i('rule_close')], v.obs[:, i('rule_close')])
+        self.assertGreater(np.abs(n.obs[:, i('Nose_mean')] - v.obs[:, i('Nose_mean')]).mean(), 0.01)
+
+    def test_training_set_adds_copies(self):
+        v = real_video()
+        plain = training_set([v], REAL, margin_s=0)
+        more = training_set([v], REAL, margin_s=0, copies=2, swap=0.5, zoom=0.1, speed=0.2, dropout=0.05, noise=0.05)
+        self.assertEqual(len(plain), 2)
+        self.assertEqual(len(more), 6)
+        self.assertEqual(len({p.name for p in more}), 6)

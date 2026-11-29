@@ -16,6 +16,17 @@ mirrored copy
     an anticlockwise one with the same label: sines of angles and angular rates change sign, cosines, distances,
     speeds and unsigned values do not. An aggregated signed value maps as mean -> -mean, min -> -max, max -> -min.
     Adding one mirrored copy of every training video makes clockwise and anticlockwise circling exactly equal.
+augmented copy
+    ``copies`` extra copies of every training video (and of its mirror image), each with random transforms:
+    swap   - with probability ``swap``, fish 1 and fish 2 of every pair change roles (exact: the step values are
+             means over frames of per-frame means/minima/maxima over all pairs);
+    zoom   - pixel distances times exp(U(-zoom, zoom)) (another camera height; the rule_close flags are kept, so
+             this is approximate near the closeness threshold);
+    speed  - the video played exp(U(-speed, speed)) times as fast: steps resampled (nearest), angular rates and
+             trailing turn counts times the factor, keypoint motion log1p(f * expm1(x)), spans rescaled;
+    track dropout - short gaps (1-6 steps, a share ``dropout`` of the paired steps) in which the second fish is
+             lost: pair columns missing, pair_count 0, at most one track;
+    noise  - Gaussian noise of ``noise`` times each column's standard deviation (counts and 0/1 flags unchanged).
 """
 from __future__ import annotations
 
@@ -89,10 +100,139 @@ def filter_empty(video, margin_s=30.0, background_share=0.05, chunk_s=60.0, rng=
     return [piece(video, a, b) for a, b in zip(np.flatnonzero(change == 1), np.flatnonzero(change == -1))]
 
 
-def training_set(videos, columns, mirror=True, margin_s=30.0, background_share=0.05, chunk_s=60.0, seed=0):
-    """Training videos -> (mirrored copies added) -> (empty stretches dropped, if margin_s > 0) pieces."""
+KEYPOINTS = ('Nose', 'LeftEye', 'RightEye', 'Head', 'Spine1', 'Spine2', 'Spine3', 'Spine4', 'Peduncle', 'TailTip')
+FLAGS = ('track_count', 'pair_count', 'rule_close', 'rule_start', 'rule_keep', 'rule_floor_known')
+SWAPS = (('_1_', '_2_'), ('nose1_tailtip2', 'nose2_tailtip1'), ('nose1_spine4of2', 'nose2_spine4of1'))
+
+
+def _partner(name, negated):
+    """Column that holds ``name``'s value after negation: min <-> max when the value changes sign."""
+    if negated:
+        for a, b in (('_min', '_max'), ('_max', '_min')):
+            if name.endswith(a):
+                return name[:-len(a)] + b
+    return name
+
+
+def swap_map(columns):
+    """(source index, sign) for exchanging the roles of fish 1 and fish 2 in every pair.
+
+    bearing_1 <-> bearing_2, d_heading_1 <-> d_heading_2, nose1-tail2 <-> nose2-tail1 and so on; the relative heading
+    (fish 2 minus fish 1) changes sign (sin negated, cos kept); the orbital angle (direction from fish 1 to fish 2)
+    turns by pi (sin and cos negated); its rate, the distances between the centroids and the noses do not change.
+    """
+    index = {c: i for i, c in enumerate(columns)}
+    source, sign = np.arange(len(columns)), np.ones(len(columns), dtype=np.float32)
+    for i, name in enumerate(columns):
+        other = name
+        for a, b in SWAPS:
+            if a in name:
+                other = name.replace(a, b)
+            elif b in name:
+                other = name.replace(b, a)
+        negated = name.startswith('rel_heading_rad_sin') or name.startswith('orbital_rad_')
+        other = _partner(other, negated)
+        if other not in index:
+            raise ValueError(f'{name}: no column {other} to swap with')
+        source[i], sign[i] = index[other], -1.0 if negated else 1.0
+    return source, sign
+
+
+def swapped(video, columns):
+    source, sign = swap_map(columns)
+    return replace(video, name=f'{video.name}~swap', obs=(video.obs[:, source] * sign).astype(np.float32))
+
+
+def _is(kind, name):
+    base = name.removesuffix('_trailing30')
+    if kind == 'px':
+        return '_px' in name
+    if kind == 'rate':
+        return ('_rad_s_' in name or name.endswith('_rad_s') or name == 'rule_orbit_rate' or name.startswith('rule_turns_')
+                or base in ('turn_mean', 'turn_max'))
+    if kind == 'motion':
+        return base.rsplit('_', 1)[0] in KEYPOINTS
+    if kind == 'flag':
+        return base in FLAGS
+    if kind == 'pair':
+        return (name.startswith(('centroid_distance', 'dist_', 'd_heading', 'd_orbital', 'orbital_', 'rel_heading',
+                                 'bearing_')) or name in ('rule_closest_dist_px', 'rule_orbit_rate'))
+    raise ValueError(kind)
+
+
+def zoomed(video, columns, factor):
+    obs = video.obs.copy()
+    cols = [i for i, c in enumerate(columns) if _is('px', c)]
+    obs[:, cols] *= factor
+    return replace(video, name=f'{video.name}~zoom{factor:.2f}', obs=obs)
+
+
+def time_scaled(video, columns, factor):
+    """The video ``factor`` times as fast (factor > 1: shorter, quicker turns)."""
+    n = len(video.obs)
+    m = max(1, int(round(n / factor)))
+    src = np.minimum(np.rint(np.arange(m) * factor).astype(int), n - 1)
+    obs = video.obs[src].copy()
+    rate = [i for i, c in enumerate(columns) if _is('rate', c)]
+    motion = [i for i, c in enumerate(columns) if _is('motion', c)]
+    obs[:, rate] *= factor
+    obs[:, motion] = np.log1p(factor * np.expm1(obs[:, motion]))
+    frames = m * STEP
+    spans = [(int(s / factor), min(int(e / factor), frames - 1)) for s, e in video.spans if int(s / factor) < frames]
+    spans = np.asarray([(s, e) for s, e in spans if e >= s], dtype=np.int64).reshape(-1, 2)
+    return replace(video, name=f'{video.name}~speed{factor:.2f}', obs=obs.astype(np.float32), frame_count=frames,
+                   spans=spans, labels=step_labels(spans, frames),
+                   reviewed=None if video.reviewed is None else video.reviewed[src])
+
+
+def track_dropout(video, columns, share, rng, longest=6):
+    """Gaps of 1..longest steps in which only one fish is tracked, starting at ``share`` of the paired steps."""
+    obs = video.obs.copy()
+    index = {c: i for i, c in enumerate(columns)}
+    pair = [i for i, c in enumerate(columns) if _is('pair', c)]
+    paired = np.flatnonzero(np.nan_to_num(obs[:, index['pair_count']]) > 0)
+    for s in paired[rng.random(len(paired)) < share / ((longest + 1) / 2)]:
+        e = s + int(rng.integers(1, longest + 1))
+        obs[s:e, pair] = np.nan
+        obs[s:e, index['pair_count']] = 0
+        obs[s:e, index['track_count']] = np.minimum(obs[s:e, index['track_count']], 1)
+        if 'rule_close' in index:
+            obs[s:e, index['rule_close']] = 0
+    return replace(video, name=f'{video.name}~drop', obs=obs)
+
+
+def noisy(video, columns, sd, rng):
+    obs = video.obs.copy()
+    cols = [i for i, c in enumerate(columns) if not _is('flag', c)]
+    with np.errstate(invalid='ignore'):
+        std = np.nan_to_num(np.nanstd(obs[:, cols], axis=0))
+    obs[:, cols] += (rng.normal(size=(len(obs), len(cols))) * sd * std).astype(np.float32)
+    return replace(video, name=f'{video.name}~noise', obs=obs)
+
+
+def augmented(video, columns, rng, swap=0.0, zoom=0.0, speed=0.0, dropout=0.0, noise=0.0):
+    """One randomly transformed copy of a training video (see the module docstring)."""
+    out = video
+    if swap and rng.random() < swap:
+        out = swapped(out, columns)
+    if zoom:
+        out = zoomed(out, columns, float(np.exp(rng.uniform(-zoom, zoom))))
+    if speed:
+        out = time_scaled(out, columns, float(np.exp(rng.uniform(-speed, speed))))
+    if dropout:
+        out = track_dropout(out, columns, dropout, rng)
+    if noise:
+        out = noisy(out, columns, noise, rng)
+    return replace(out, name=f'{out.name}#{rng.integers(1 << 30)}')
+
+
+def training_set(videos, columns, mirror=True, margin_s=30.0, background_share=0.05, chunk_s=60.0, seed=0,
+                 copies=0, swap=0.0, zoom=0.0, speed=0.0, dropout=0.0, noise=0.0):
+    """Training videos -> (mirrored copies added) -> (augmented copies added) -> (empty stretches dropped, if
+    margin_s > 0) pieces."""
     rng = np.random.default_rng(seed)
     out = list(videos) + ([mirrored(v, columns) for v in videos] if mirror else [])
+    out += [augmented(v, columns, rng, swap, zoom, speed, dropout, noise) for _ in range(copies) for v in list(out)]
     if margin_s and margin_s > 0:
         out = [p for v in out for p in filter_empty(v, margin_s, background_share, chunk_s, rng)]
     return out

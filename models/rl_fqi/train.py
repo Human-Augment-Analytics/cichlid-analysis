@@ -185,10 +185,12 @@ def train(feature='pairmotion', config=None, reward=None, oof=True, annotated_ne
 
 def augment_options(args):
     """models.rl_fqi.augment.training_set keywords from the CLI flags; None when neither option is used."""
-    if not args.mirror and not args.empty_margin:
+    if not args.mirror and not args.empty_margin and not args.augment_copies:
         return None
     return {'mirror': bool(args.mirror), 'margin_s': args.empty_margin, 'background_share': args.background_share,
-            'chunk_s': args.background_chunk}
+            'chunk_s': args.background_chunk, 'copies': args.augment_copies, 'swap': args.augment_swap,
+            'zoom': args.augment_zoom, 'speed': args.augment_speed, 'dropout': args.augment_dropout,
+            'noise': args.augment_noise}
 
 
 def add_dataclass_arguments(parser, instance, skip=()):
@@ -218,6 +220,14 @@ def common_arguments(parser, names, reward=None):
                              'plus --background-share of the rest (0: whole videos)')
     parser.add_argument('--background-share', type=float, default=0.05)
     parser.add_argument('--background-chunk', type=float, default=60.0, metavar='SECONDS')
+    parser.add_argument('--augment-copies', type=int, default=0,
+                        help='randomly transformed copies of every training video (models/rl_fqi/augment.py)')
+    parser.add_argument('--augment-swap', type=float, default=0.0, help='probability of exchanging fish 1 and 2')
+    parser.add_argument('--augment-zoom', type=float, default=0.0, help='pixel distances times exp(U(-z, z))')
+    parser.add_argument('--augment-speed', type=float, default=0.0, help='playback speed exp(U(-s, s))')
+    parser.add_argument('--augment-dropout', type=float, default=0.0, help='share of paired steps that start a '
+                        'one-fish gap')
+    parser.add_argument('--augment-noise', type=float, default=0.0, help='Gaussian noise, in column sds')
     negatives = parser.add_mutually_exclusive_group()
     negatives.add_argument('--annotated-hard-negatives', type=Path, default=DEFAULT_ANNOTATED_NEGATIVES)
     negatives.add_argument('--no-annotated-hard-negatives', action='store_const', const=None,
