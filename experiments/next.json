@@ -1,7 +1,7 @@
 {
-  "name": "iter03_dt_short_pause_loss",
+  "name": "iter04_dt_wider_margin",
   "algorithm": "dt",
-  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--pause-loss-weight", "5.0"],
-  "augment": {"margin_s": 30, "background_share": 0.05, "chunk_s": 60},
-  "hypothesis": "Giving correct background targets within annotated inter-bout pauses of up to two seconds five times the DT training weight should raise F1@50 by reducing merged bouts."
+  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7"],
+  "augment": {"margin_s": 290, "background_share": 0.05, "chunk_s": 60},
+  "hypothesis": "Widening the DT training margin from 30 to 290 seconds should raise F1@50 over iteration 2 by reducing false bouts in background that the narrower filter drops."
 }

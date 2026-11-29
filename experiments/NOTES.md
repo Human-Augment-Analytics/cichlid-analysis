@@ -16,3 +16,10 @@ A causal proxy score at or below 0.7505 refutes the improvement hypothesis. The 
 Iteration 2 scored 0.7526 F1@50. The seven-fold error analysis identified merges across pauses of about 2 s or less.
 The DT gives five times the loss weight to background targets in annotated gaps of one to four steps, using iteration 2's look-ahead, opening margin, and augmentation.
 A causal proxy score at or below 0.7526 at the reported precision refutes the improvement hypothesis. The benchmark bar is above 0.793.
+
+### Iteration 4 — More quiet background in DT training
+
+Short-pause weighting scored 0.7491 F1@50, so iteration 4 uses iteration 2 as its control.
+Widen the event margin from 30 to 290 s to expose the DT to more of the background it sees live.
+The retained circling share falls from 27.8–31.6% to 12.3–14.1%, and all three folds retain the 64-step training context.
+A causal proxy score at or below 0.7526 refutes the predicted F1@50 gain. Beating the benchmark requires a score above 0.793.
