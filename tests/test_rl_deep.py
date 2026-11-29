@@ -12,7 +12,7 @@ import numpy as np
 from evaluation.metrics import evaluate_video
 from models.rl_deep.ddpg import DDPGAgent, DDPGConfig, Replay
 from models.rl_deep.dt import (DecisionTransformerAgent, DTConfig, corrupted_actions, discounted_returns,
-                               trajectory_returns, trajectory_states)
+                               short_pause_mask, trajectory_returns, trajectory_states)
 from models.rl_deep.nfqi import NeuralFQI, NFQIConfig
 from models.rl_deep.env import EXTRA_INPUTS, ReplayEnv, encode, normalization, normalized, table_inputs
 from models.rl_deep.ppo import PPOAgent, PPOConfig
@@ -106,6 +106,13 @@ class EnvironmentTests(unittest.TestCase):
 
 
 class DecisionTransformerDataTests(unittest.TestCase):
+    def test_short_pause_mask_marks_only_brief_annotated_gaps_between_bouts(self):
+        labels = np.array([0, 1, 0.25, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0])
+        expected = np.zeros(len(labels), dtype=bool)
+        expected[[2, 4, 5, 6, 7]] = True
+        np.testing.assert_array_equal(short_pause_mask(labels), expected)
+        np.testing.assert_array_equal(short_pause_mask(np.zeros(5)), np.zeros(5, dtype=bool))
+
     def test_noise_free_behaviour_is_the_expert_and_noise_adds_errors(self):
         video = synthetic_videos(1)[0]
         expert = (video.labels >= 0.5).astype(np.int8)

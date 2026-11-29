@@ -1,7 +1,7 @@
 {
-  "name": "iter02_dt_bout_open_margin",
+  "name": "iter03_dt_short_pause_loss",
   "algorithm": "dt",
-  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7"],
+  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--pause-loss-weight", "5.0"],
   "augment": {"margin_s": 30, "background_share": 0.05, "chunk_s": 60},
-  "hypothesis": "Requiring a 0.7 DT logit advantage to open a bout should raise F1@50 over iteration 0 by suppressing false starts and weak restarts after brief interruptions."
+  "hypothesis": "Giving correct background targets within annotated inter-bout pauses of up to two seconds five times the DT training weight should raise F1@50 by reducing merged bouts."
 }

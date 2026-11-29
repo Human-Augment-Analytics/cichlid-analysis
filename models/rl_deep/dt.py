@@ -95,6 +95,7 @@ class DTConfig:
     seed: int = 42
     recovery_variants: int = 0
     bout_open_margin: float = 0.0
+    pause_loss_weight: float = 1.0  # Loss multiplier for background targets in short annotated inter-bout gaps.
 
 
 def moments(arrays):
@@ -122,6 +123,16 @@ def runs(actions):
     """Inclusive (first, last) steps of the runs of 1s."""
     change = np.diff(np.r_[0, np.asarray(actions, dtype=np.int8), 0])
     return np.flatnonzero(change == 1), np.flatnonzero(change == -1) - 1
+
+
+def short_pause_mask(labels):
+    """Steps in annotated background runs of at most two seconds between bouts."""
+    first, last = runs(labels >= 0.5)
+    mask = np.zeros(len(labels), dtype=bool)
+    for start, stop in zip(last[:-1] + 1, first[1:]):
+        if stop - start <= 4:  # Four 0.5 s steps.
+            mask[start:stop] = True
+    return mask
 
 
 def corrupted_actions(expert, noise, rng, reviewed=None):
@@ -344,6 +355,8 @@ class DecisionTransformerAgent(DeepAgent):
         import torch
 
         cfg, dev = self.config, device()
+        if not np.isfinite(cfg.pause_loss_weight) or cfg.pause_loss_weight < 1:
+            raise ValueError('pause_loss_weight must be finite and at least 1')
         obs = self.prepare(videos)
         net = self.nets['dt']
         rng = np.random.default_rng(cfg.seed)
@@ -360,6 +373,10 @@ class DecisionTransformerAgent(DeepAgent):
             return torch.from_numpy(np.stack(parts)).to(dev)
 
         actions, previous, returns = (stacked(i).long() if i < 2 else stacked(i) for i in range(3))
+        pause_rows = None
+        if cfg.pause_loss_weight > 1:
+            pauses = [np.pad(short_pause_mask(video.labels), (0, pad)) for video in videos]
+            pause_rows = torch.from_numpy(np.concatenate(pauses)).to(dev)
         lengths = np.array([len(o) for o in obs])
         video_p = lengths / lengths.sum()
         near = [near_steps(v, cfg.near_steps) for v in videos]
@@ -387,7 +404,14 @@ class DecisionTransformerAgent(DeepAgent):
             states = table[rows[..., None] + look].reshape(cfg.batch, context, -1)
             target = actions[variant, rows]
             logits = net(states, previous[variant, rows], returns[variant, rows])
-            loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), target.reshape(-1))
+            if pause_rows is None:
+                loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), target.reshape(-1))
+            else:
+                step_loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), target.reshape(-1),
+                                                              reduction='none').reshape_as(target)
+                # Noisy trajectories sometimes label an annotated pause as circling.
+                weights = 1 + (cfg.pause_loss_weight - 1) * (pause_rows[rows] & (target == 0))
+                loss = (step_loss * weights).sum() / weights.sum()
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)
