@@ -49,3 +49,10 @@ Iteration 7 added at most one predicted bout per video and fell to 0.7654 F1@50,
 During training, independently mask the previous-action embedding of each token with probability 0.5. Inference uses the full action history and iteration 5's settings.
 The mask gives the observation and return tokens more influence on training, which could help the DT recover missed bouts and separate bouts across short pauses.
 A causal mean F1@50 at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.
+
+### Iteration 9 — DT context sampling by track count
+
+Iteration 8 fell to 0.7478 F1@50. The partial rerun of iteration 5 found all 40 false spans where at least two fish were tracked.
+In the ordinary sampler, weight each window by the average of its step weights. Give unreviewed background below 1.5 tracked fish weight 0.2 and all other steps weight 1.
+This directs more training toward distinguishing bouts from two-fish background while keeping iteration 5's event-focused sampling, augmentation, and live decoder.
+A causal mean F1@50 at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.

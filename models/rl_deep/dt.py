@@ -49,6 +49,9 @@ steps of different videos far apart (a per-video median/IQR version scored frame
 replaced by their first ``embedding_pcs`` principal components, whitened. The components are fitted on the
 training videos only and saved with the model.
 
+With ``low_track_context_weight < 1``, ordinary training windows are sampled in proportion to their mean step
+weight. Background steps outside reviewed intervals receive the lower weight when their track count is below 1.5.
+
 Prediction (``rollout``) is exact and blockwise. It guesses that the action stays the same for the
 next ``rollout_block`` steps and predicts all of them in one batch. Because attention is causal,
 the predictions up to the first wrong guess, and that one too, equal those of a step-by-step
@@ -107,6 +110,7 @@ class DTConfig:
     bout_start_loss_weight: float = 1.0  # Loss multiplier for opening actions at annotated starts.
     bout_open_on_two_positive: int = 0
     action_history_dropout: float = 0.0
+    low_track_context_weight: float = 1.0
 
 
 def moments(arrays):
@@ -238,6 +242,19 @@ def near_steps(video, steps):
     for s, e in zip(first, last):
         near[max(0, s - steps):e + 1] = True
     return np.flatnonzero(near)
+
+
+def context_start_cdf(video, context, track_index, low_track_weight):
+    """Cumulative sampling weights for all full context windows in one training piece."""
+    tracks = video.obs[:, track_index]
+    # The step feature is an average track count, with 1.5 the midpoint between one and two fish.
+    low_track_background = np.isfinite(tracks) & (tracks < 1.5) & (video.labels == 0)
+    if video.reviewed is not None:
+        low_track_background &= ~video.reviewed
+    count = np.r_[0, np.cumsum(low_track_background)]
+    low_track_count = count[context:] - count[:-context]
+    weights = (context - low_track_count + low_track_weight * low_track_count) / context
+    return np.cumsum(weights)
 
 
 def network(features, config):
@@ -403,6 +420,13 @@ class DecisionTransformerAgent(DeepAgent):
             raise ValueError('pause_loss_weight must be finite and at least 1')
         if not np.isfinite(cfg.bout_start_loss_weight) or cfg.bout_start_loss_weight < 1:
             raise ValueError('bout_start_loss_weight must be finite and at least 1')
+        if not 0 < cfg.low_track_context_weight <= 1:
+            raise ValueError('low_track_context_weight must be greater than 0 and at most 1')
+        track_index = None
+        if cfg.low_track_context_weight < 1:
+            if 'track_count_trailing30' not in self.columns:
+                raise ValueError('low_track_context_weight requires track_count_trailing30')
+            track_index = self.columns.index('track_count_trailing30')
         obs = self.prepare(videos)
         net = self.nets['dt']
         rng = np.random.default_rng(cfg.seed)
@@ -431,6 +455,8 @@ class DecisionTransformerAgent(DeepAgent):
         video_p = lengths / lengths.sum()
         near = [near_steps(v, cfg.near_steps) for v in videos]
         context = min(cfg.context_steps, int(lengths.min()))
+        start_cdfs = None if track_index is None else [
+            context_start_cdf(v, context, track_index, cfg.low_track_context_weight) for v in videos]
         steps = torch.arange(context, device=dev)
         look = torch.arange(cfg.window_steps, device=dev)
         optimizer = torch.optim.AdamW(net.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay)
@@ -446,6 +472,9 @@ class DecisionTransformerAgent(DeepAgent):
             for i, v in enumerate(vid):
                 if rng.random() < cfg.near_start_prob and len(near[v]):
                     start[i] = near[v][rng.integers(len(near[v]))] - rng.integers(context)
+                elif start_cdfs is not None:
+                    cdf = start_cdfs[v]
+                    start[i] = np.searchsorted(cdf, rng.random() * cdf[-1], side='right')
                 else:
                     start[i] = rng.integers(lengths[v] - context + 1)
             start = np.clip(start, 0, lengths[vid] - context)

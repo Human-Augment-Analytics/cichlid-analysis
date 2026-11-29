@@ -11,8 +11,8 @@ import numpy as np
 
 from evaluation.metrics import evaluate_video
 from models.rl_deep.ddpg import DDPGAgent, DDPGConfig, Replay
-from models.rl_deep.dt import (DecisionTransformerAgent, DTConfig, corrupted_actions, discounted_returns,
-                               short_pause_mask, trajectory_returns, trajectory_states)
+from models.rl_deep.dt import (DecisionTransformerAgent, DTConfig, context_start_cdf, corrupted_actions,
+                               discounted_returns, short_pause_mask, trajectory_returns, trajectory_states)
 from models.rl_deep.nfqi import NeuralFQI, NFQIConfig
 from models.rl_deep.env import EXTRA_INPUTS, ReplayEnv, encode, normalization, normalized, table_inputs
 from models.rl_deep.ppo import PPOAgent, PPOConfig
@@ -106,6 +106,15 @@ class EnvironmentTests(unittest.TestCase):
 
 
 class DecisionTransformerDataTests(unittest.TestCase):
+    def test_training_context_sampling_downweights_only_low_track_background(self):
+        tracks = np.array([0, 1.49, 1.49, 1.5, np.nan, 0, 1])
+        obs = np.column_stack([np.zeros(len(tracks)), tracks])
+        video = Video.from_spans('v', obs, len(obs) * STEP, [(2 * STEP, 2 * STEP + 2)],
+                                 negatives=[(5 * STEP, 6 * STEP - 1)])
+        cdf = context_start_cdf(video, context=3, track_index=1, low_track_weight=0.25)
+        np.testing.assert_allclose(np.diff(cdf, prepend=0), [0.5, 0.75, 1, 1, 0.75])
+        np.testing.assert_allclose(context_start_cdf(video, 3, 1, 1), np.arange(1, 6))
+
     def test_short_pause_mask_marks_only_brief_annotated_gaps_between_bouts(self):
         labels = np.array([0, 1, 0.25, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0])
         expected = np.zeros(len(labels), dtype=bool)

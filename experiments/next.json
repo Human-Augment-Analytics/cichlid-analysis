@@ -1,7 +1,7 @@
 {
-  "name": "iter08_dt_action_history_dropout",
+  "name": "iter09_dt_pair_context_sampling",
   "algorithm": "dt",
-  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--mirror-inference", "1", "--action-history-dropout", "0.5"],
+  "flags": ["--window-steps", "8", "--bout-open-margin", "0.7", "--mirror-inference", "1", "--low-track-context-weight", "0.2"],
   "augment": {"margin_s": 290, "background_share": 0.05, "chunk_s": 60},
-  "hypothesis": "Masking half the DT's previous-action tokens during training should raise F1@50 over iteration 5 by helping observation evidence overcome an incorrect open or closed state."
+  "hypothesis": "Sampling fewer ordinary DT training windows dominated by background with fewer than two tracked fish should raise F1@50 over iteration 5 by giving the policy more practice distinguishing circling from two-fish background."
 }
