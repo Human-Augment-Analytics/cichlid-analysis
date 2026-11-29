@@ -228,6 +228,44 @@ class DecisionTransformerDataTests(unittest.TestCase):
         self.assertTrue(np.isnan(out[:5, 1:]).all())
         np.testing.assert_allclose(np.std(out[5:, 1:], axis=0), 1.0, atol=0.05)  # whitened
 
+    def test_action_history_dropout_masks_only_training_action_embeddings(self):
+        root = Path(__file__).resolve().parents[1]
+        code = dedent('''
+            import torch
+
+            from models.rl_deep.dt import DTConfig, network
+
+            config = DTConfig(context_steps=4, window_steps=1, token_width=8, heads=2, blocks=1,
+                              dropout=0, action_history_dropout=0.5)
+            net = network(2, config)
+            states = torch.ones(3, 4, 2)
+            previous = torch.tensor([[0, 1, 1, 0]]).repeat(3, 1)
+            returns = torch.full((3, 4), -0.25)
+            inputs = []
+            net.drop.register_forward_pre_hook(lambda _, args: inputs.append(args[0]))
+
+            torch.manual_seed(3)
+            hidden = torch.rand(previous.shape) < 0.5
+            assert hidden.any() and not hidden.all()
+            torch.manual_seed(3)
+            with torch.no_grad():
+                net.train()
+                net(states, previous, returns)
+                net.eval()
+                logits = net(states, previous, returns)
+                action = net.action_in(previous)
+                base = net.state_in(states) + net.position + net.return_in(returns.unsqueeze(-1))
+                torch.testing.assert_close(inputs[0], base + action.masked_fill(hidden.unsqueeze(-1), 0))
+                torch.testing.assert_close(inputs[1], base + action)
+
+                config.action_history_dropout = 0
+                torch.testing.assert_close(net(states, previous, returns), logits, rtol=0, atol=0)
+        ''')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root,
+                                env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
     def test_blockwise_rollout_equals_step_by_step(self):
         """Run in a child process (PyTorch; see LearnerTests)."""
         root = Path(__file__).resolve().parents[1]

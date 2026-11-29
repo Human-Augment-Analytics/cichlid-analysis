@@ -42,3 +42,10 @@ Iteration 6 raised frame recall to 0.845 and lowered F1@50 to 0.7579, so iterati
 Keep the 0.7 immediate opening margin and allow two consecutive positive logit advantages to open on the second step.
 The previous advantage is already available within the 4 s limit. Repeated weak evidence can recover a bout while an isolated weak score leaves it closed.
 A causal mean F1@50 at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.
+
+### Iteration 8 — DT action history dropout
+
+Iteration 7 added at most one predicted bout per video and fell to 0.7654 F1@50, so iteration 5 is the control.
+During training, independently mask the previous-action embedding of each token with probability 0.5. Inference uses the full action history and iteration 5's settings.
+The mask gives the observation and return tokens more influence on training, which could help the DT recover missed bouts and separate bouts across short pauses.
+A causal mean F1@50 at or below 0.7679 refutes the predicted gain. The benchmark bar is above 0.793.

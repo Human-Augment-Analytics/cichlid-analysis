@@ -7,6 +7,9 @@ steps up to it. Each step is one token: the sum of a projection of its observati
 embedding of the previous action (the mode), a projection of the return token and a learned
 position embedding. The original paper uses three tokens per step; one token per step gives
 the same information to each prediction at a third of the sequence length.
+With ``action_history_dropout > 0``, training independently hides the previous-action embedding
+of each token with that probability. The observation and return stay available, and rollout uses
+the full action history.
 
 Terms
 -----
@@ -103,6 +106,7 @@ class DTConfig:
     mirror_inference: int = 0  # 1 averages the logits of the original and mirrored observations.
     bout_start_loss_weight: float = 1.0  # Loss multiplier for opening actions at annotated starts.
     bout_open_on_two_positive: int = 0
+    action_history_dropout: float = 0.0
 
 
 def moments(arrays):
@@ -240,6 +244,9 @@ def network(features, config):
     import torch
     import torch.nn as nn
 
+    if not 0 <= config.action_history_dropout <= 1:
+        raise ValueError('action_history_dropout must be between 0 and 1')
+
     class DecisionTransformer(nn.Module):
         def __init__(self):
             super().__init__()
@@ -259,7 +266,11 @@ def network(features, config):
 
         def forward(self, states, previous, returns):
             n = states.shape[1]
-            h = self.state_in(states) + self.action_in(previous) + self.position[:n]
+            action = self.action_in(previous)
+            if self.training and config.action_history_dropout:
+                hidden = torch.rand(previous.shape, device=previous.device) < config.action_history_dropout
+                action = action.masked_fill(hidden.unsqueeze(-1), 0)
+            h = self.state_in(states) + action + self.position[:n]
             if self.return_in is not None:
                 h = h + self.return_in(returns.unsqueeze(-1))
             return self.head(self.blocks(self.drop(h), mask=self.mask[:n, :n], is_causal=True))
