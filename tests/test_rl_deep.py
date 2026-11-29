@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from textwrap import dedent
 
 import numpy as np
 
@@ -209,6 +210,44 @@ class DecisionTransformerDataTests(unittest.TestCase):
                 'np.testing.assert_allclose(restored.rollout(video.obs, block=64)[1], agent.rollout(video.obs, block=64)[1],'
                 ' atol=1e-5)\n')
         result = subprocess.run([sys.executable, '-c', code], cwd=root, env={**os.environ, 'PYTHONPATH': str(root)},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
+    def test_bout_open_margin_changes_only_opening_and_respects_live_lookahead(self):
+        root = Path(__file__).resolve().parents[1]
+        code = dedent('''
+            import numpy as np
+            import torch
+
+            from models.rl_deep.dt import DecisionTransformerAgent, DTConfig
+            from models.rl_fqi.mdp import STEP
+
+            class ReadLastObservation(torch.nn.Module):
+                def forward(self, states, previous, returns):
+                    score = states[..., -1]
+                    return torch.stack([torch.zeros_like(score), score], dim=-1)
+
+            agent = DecisionTransformerAgent(DTConfig(window_steps=8, context_steps=4), columns=['score'])
+            agent.mean, agent.std = np.array([0.0]), np.array([1.0])
+            agent.nets = {'dt': ReadLastObservation()}
+            scores = [0.3, 0.6, 1.0, 0.4, 0.2, -0.2, 0.4, 1.1, 0.25, -0.1]
+            obs = np.array([0.0] * 7 + scores, dtype=np.float32)[:, None]
+            expected = [1, 1, 1, 1, 1, 0, 1, 1, 1, 0] + [0] * 7
+            np.testing.assert_array_equal(agent.rollout(obs)[0], expected)
+
+            agent.config.bout_open_margin = 0.7
+            expected = [0, 0, 1, 1, 1, 0, 0, 1, 1, 0] + [0] * 7
+            np.testing.assert_array_equal(agent.rollout(obs, block=1)[0], expected)
+            spans, rollout = agent.predict_spans(obs, len(obs) * STEP)
+            np.testing.assert_array_equal(rollout['action'], expected)
+            np.testing.assert_allclose(rollout['advantage'][:len(scores)], scores)
+            assert [(start, end) for start, end, _ in spans] == [(2 * STEP, 5 * STEP - 1), (7 * STEP, 9 * STEP - 1)]
+            for t in range(len(scores)):
+                _, prefix = agent.predict_spans(obs[:t + 8], (t + 8) * STEP)
+                np.testing.assert_array_equal(prefix['action'][:t + 1], rollout['action'][:t + 1])
+        ''')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root,
+                                env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
 

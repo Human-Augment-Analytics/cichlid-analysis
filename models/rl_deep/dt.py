@@ -49,7 +49,8 @@ training videos only and saved with the model.
 Prediction (``rollout``) is exact and blockwise. It guesses that the action stays the same for the
 next ``rollout_block`` steps and predicts all of them in one batch. Because attention is causal,
 the predictions up to the first wrong guess, and that one too, equal those of a step-by-step
-rollout. The next block starts after it.
+rollout. The next block starts after it. Opening a bout requires a circling logit advantage
+above ``bout_open_margin``. Continuing an open bout requires a positive advantage.
 """
 from __future__ import annotations
 
@@ -93,6 +94,7 @@ class DTConfig:
     embedding_pcs: int = 16
     seed: int = 42
     recovery_variants: int = 0
+    bout_open_margin: float = 0.0
 
 
 def moments(arrays):
@@ -435,10 +437,12 @@ class DecisionTransformerAgent(DeepAgent):
                 returns = torch.full((n, context), cfg.target_return / cfg.return_scale, device=dev)
                 logits = net(states, previous[rows], returns)
                 logits = logits[torch.arange(n, device=dev), torch.from_numpy(j - first).to(dev)].cpu().numpy()
-                predicted = (logits[:, 1] > logits[:, 0]).astype(np.int8)
+                difference = logits[:, 1] - logits[:, 0]
+                threshold = 0.0 if guess else cfg.bout_open_margin
+                predicted = (difference > threshold).astype(np.int8)
                 wrong = np.flatnonzero(predicted != guess)
                 keep = int(wrong[0]) + 1 if len(wrong) else n
-                actions[t:t + keep], advantage[t:t + keep] = predicted[:keep], (logits[:keep, 1] - logits[:keep, 0])
+                actions[t:t + keep], advantage[t:t + keep] = predicted[:keep], difference[:keep]
                 t += keep
         return actions, advantage
 
