@@ -8,7 +8,7 @@ from evaluation.metrics import evaluate_video
 from models.rl_fqi.fqi import (BoostedFQI, Config, Video, kept_steps, look_ahead, random_states, state_inputs,
                                window_columns)
 from models.rl_fqi.mdp import (STEP, Reward, action_spans, best_iou, expert_states,
-                               greedy_rollout, rewards, step_labels, transition)
+                               greedy_rollout, jitter_spans, rewards, step_labels, transition)
 
 
 class DecisionProcessTests(unittest.TestCase):
@@ -17,6 +17,26 @@ class DecisionProcessTests(unittest.TestCase):
         np.testing.assert_allclose(labels, [0, 1, 5 / 15, 0])
         self.assertEqual(len(step_labels([], 31)), 3)
         self.assertAlmostEqual(step_labels([(30, 30)], 31)[-1], 1.0)
+
+    def test_jitter_moves_boundaries_within_limits(self):
+        spans = np.array([[100, 199], [1000, 1999], [5000, 5011], [5500, 5501]])
+        rng = np.random.default_rng(0)
+        np.testing.assert_array_equal(jitter_spans(spans, 6000, 0, rng), spans)
+        moved = np.array([jitter_spans(spans, 6000, 30, rng) for _ in range(500)])
+        shift = moved - spans
+        # Normal shifts (sd 30) truncated to min(JITTER_LIMIT = 60, length // 4) frames: 25, 60, 3 and 0 here.
+        self.assertTrue(np.all(np.abs(shift).max(axis=0) <= [[25, 25], [60, 60], [3, 3], [0, 0]]))
+        self.assertTrue(np.all(np.abs(shift[:, 1]).max(axis=0) >= 50))
+        self.assertTrue(np.all(np.abs(shift[:, 1].mean(axis=0)) < 4))
+        self.assertTrue(np.all((shift[:, 1].std(axis=0) > 22) & (shift[:, 1].std(axis=0) < 30)))
+        self.assertTrue(np.all(moved[..., 1] - moved[..., 0] + 1 >= (spans[:, 1] - spans[:, 0] + 1) // 2))
+        for seed in range(20):  # clipped to the video
+            edge = jitter_spans([[0, 99], [120, 199]], 200, 30, np.random.default_rng(seed))
+            self.assertTrue(edge.min() >= 0 and edge.max() <= 199)
+        video = Video.from_spans('v', np.zeros((400, 1)), 6000, spans.tolist())
+        jittered = video.jittered(15, np.random.default_rng(2))
+        np.testing.assert_allclose(jittered.labels, step_labels(jittered.spans, 6000))
+        self.assertIs(video.jittered(0, rng), video)
 
     def test_expert_states_track_previous_label_and_run_length(self):
         mode, duration = expert_states([0, 0, 1, 1, 1, 0])

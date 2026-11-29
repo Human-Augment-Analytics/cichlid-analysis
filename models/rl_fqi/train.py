@@ -165,9 +165,9 @@ def run_training(name, algorithm, title, method, feature, make_agent, config, re
 
 
 def train(feature='pairmotion', config=None, reward=None, oof=True, annotated_negatives=DEFAULT_ANNOTATED_NEGATIVES,
-          final=True):
+          final=True, name=None):
     config, reward = config or Config(), reward or FQI_REWARD
-    return run_training(NAMES[feature], 'fqi', 'Circling RL agent (Boosted FQI)', FQI_TEXT, feature,
+    return run_training(name or NAMES[feature], 'fqi', 'Circling RL agent (Boosted FQI)', FQI_TEXT, feature,
                         lambda columns: BoostedFQI(config, reward, columns), config, reward, oof,
                         annotated_negatives, final)
 
@@ -187,6 +187,8 @@ def add_dataclass_arguments(parser, instance, skip=()):
 def common_arguments(parser, names, reward=None):
     parser.add_argument('--features', choices=sorted(names), default='pairmotion',
                         help=', '.join(f'{k} -> {v}' for k, v in names.items()))
+    parser.add_argument('--name', default=None, help='output name instead of the one --features gives '
+                        '(for a variant, such as a jittered run; predict with the same --name)')
     oof = parser.add_mutually_exclusive_group()
     oof.add_argument('--skip-oof', action='store_true', help='skip the video-level out-of-fold check')
     oof.add_argument('--oof-only', action='store_true', help='run only the out-of-fold check (no final model)')
@@ -205,7 +207,7 @@ def main():
     config = Config(**{k: getattr(args, k) for k in config_keys})
     reward = Reward(**{k: getattr(args, k) for k in reward_keys})
     train(args.features, config, reward, oof=not args.skip_oof, annotated_negatives=args.annotated_hard_negatives,
-          final=not args.oof_only)
+          final=not args.oof_only, name=args.name)
 
 
 if __name__ == '__main__':

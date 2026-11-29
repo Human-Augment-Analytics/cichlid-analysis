@@ -1,0 +1,330 @@
+"""Decision Transformer (Chen et al., 2021): offline RL as return-conditioned sequence modelling.
+
+The agent uses the decision process of models/rl_fqi (15-frame steps, the 2 s look-ahead
+observation, the same rewards). It does not learn a value function. A causal transformer reads
+the last ``context_steps`` steps of a trajectory and predicts the action of each step from the
+steps up to it. Each step is one token: the sum of a projection of its observation, an
+embedding of the previous action (the mode), a projection of the return token and a learned
+position embedding. The original paper uses three tokens per step; one token per step gives
+the same information to each prediction at a third of the sequence length.
+
+Terms
+-----
+expert trajectory
+    The actions that follow the annotation of a video: circling where at least half the step's
+    frames are annotated circling.
+behaviour trajectory
+    The expert trajectory with errors added at noise level ``e`` (``corrupted_actions``): each span
+    is missed with probability ``0.3 e``, its boundaries move by normal steps with sd ``8 e``, it is
+    split by a short gap with probability ``0.3 e``, and on average ``e`` times the number of spans
+    false spans are added (half of them inside reviewed hard negatives, if the video has any).
+    The ``variants`` trajectories of a video have noise levels spread evenly from 0 to ``max_noise``.
+reference annotation
+    The annotation that a trajectory's rewards and its expert come from: with ``jitter_frames > 0``,
+    each variant has its own copy with moved span boundaries (``mdp.jitter_spans``), as for the
+    other agents.
+return token
+    ``return_conditioning='relative'`` (the default): the discounted return from the step on,
+    minus that of the expert trajectory of the same reference, divided by ``return_scale``. It is
+    0 for expert play and negative for worse play. Prediction conditions on ``target_return`` (0)
+    at every step. A raw return-to-go would carry the future annotation (a span ahead costs switch
+    penalties), and at test time the reward cannot be observed to update it. With 'none', there is
+    no return token and only the noise-free variants are used: a causal transformer that imitates
+    the annotation (behaviour cloning).
+
+Prediction (``rollout``) is exact and blockwise. It guesses that the action stays the same for the
+next ``rollout_block`` steps and predicts all of them in one batch. Because attention is causal,
+the predictions up to the first wrong guess, and that one too, equal those of a step-by-step
+rollout. The next block starts after it.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+import numpy as np
+
+from models.rl_deep.base import DeepAgent, device
+from models.rl_deep.env import normalized
+from models.rl_fqi.mdp import action_spans, rewards
+
+
+@dataclass
+class DTConfig:
+    gamma: float = 0.95
+    context_steps: int = 64  # 32 s: most annotated spans fit in one context
+    window_steps: int = 4
+    token_width: int = 128
+    heads: int = 4
+    blocks: int = 3
+    dropout: float = 0.1
+    updates: int = 10_000
+    batch: int = 128
+    learning_rate: float = 3e-4
+    weight_decay: float = 1e-4
+    warmup_updates: int = 500
+    max_grad_norm: float = 1.0
+    variants: int = 16
+    max_noise: float = 0.5
+    return_conditioning: str = 'relative'  # or 'none' (see above)
+    return_scale: float = 10.0
+    target_return: float = 0.0
+    near_steps: int = 120
+    near_start_prob: float = 0.5
+    # Augmentation as for the other agents: sd (frames) of the span-boundary moves of each variant's reference.
+    jitter_frames: int = 0
+    rollout_block: int = 256
+    seed: int = 42
+
+
+def runs(actions):
+    """Inclusive (first, last) steps of the runs of 1s."""
+    change = np.diff(np.r_[0, np.asarray(actions, dtype=np.int8), 0])
+    return np.flatnonzero(change == 1), np.flatnonzero(change == -1) - 1
+
+
+def corrupted_actions(expert, noise, rng, reviewed=None):
+    """A behaviour trajectory: ``expert`` actions with errors at noise level ``noise`` (module docstring)."""
+    expert = np.asarray(expert, dtype=np.int8)
+    if noise <= 0:
+        return expert.copy()
+    steps = len(expert)
+    out = np.zeros(steps, dtype=np.int8)
+    first, last = runs(expert)
+    lengths = last - first + 1
+    for s, e in zip(first, last):
+        if rng.random() < 0.3 * noise:
+            continue  # missed span
+        s2, e2 = np.rint([s, e] + rng.normal(0, 8 * noise, 2)).astype(int)
+        s2, e2 = max(0, s2), min(steps - 1, e2)
+        if e2 < s2:
+            continue
+        out[s2:e2 + 1] = 1
+        if e2 - s2 >= 5 and rng.random() < 0.3 * noise:
+            gap = int(rng.integers(1, min(4, (e2 - s2) // 3) + 1))
+            at = int(rng.integers(s2 + 1, e2 - gap + 1))
+            out[at:at + gap] = 0
+    candidates = np.flatnonzero(reviewed) if reviewed is not None else np.empty(0, dtype=np.int64)
+    for _ in range(rng.poisson(noise * max(len(first), 1))):
+        length = max(1, int(rng.choice(lengths) * rng.uniform(0.2, 1.0))) if len(lengths) else int(rng.integers(5, 40))
+        start = int(rng.choice(candidates)) if len(candidates) and rng.random() < 0.5 else int(rng.integers(steps))
+        out[start:min(steps, start + length)] = 1
+    return out
+
+
+def trajectory_states(actions):
+    """(mode, duration) at each step of an action sequence that starts in mode 0."""
+    modes = np.zeros(len(actions), dtype=np.int8)
+    durations = np.ones(len(actions), dtype=np.int64)
+    m, d = np.int8(0), 1
+    for t, a in enumerate(actions):
+        modes[t], durations[t] = m, d
+        d = d + 1 if a == m else 1
+        m = a
+    return modes, durations
+
+
+def discounted_returns(r, gamma):
+    """``G_t = r_t + gamma * G_{t+1}``; the episode ends at the last step."""
+    from scipy.signal import lfilter
+
+    return lfilter([1.0], [1.0, -gamma], np.asarray(r, dtype=np.float64)[::-1])[::-1]
+
+
+def trajectory_returns(video, actions, reward, gamma):
+    """Discounted return from every step of ``actions`` on ``video`` (its labels give the rewards)."""
+    modes, durations = trajectory_states(actions)
+    r = rewards(np.arange(len(actions)), modes, durations, actions, video.labels, video.spans, video.frame_count,
+                reward)
+    return discounted_returns(r, gamma)
+
+
+def near_steps(video, steps):
+    """Steps from ``steps`` before an annotated span or reviewed hard negative up to its end."""
+    interest = video.labels > 0
+    if video.reviewed is not None:
+        interest = interest | video.reviewed
+    first, last = runs(interest)
+    near = np.zeros(len(video.labels), dtype=bool)
+    for s, e in zip(first, last):
+        near[max(0, s - steps):e + 1] = True
+    return np.flatnonzero(near)
+
+
+def network(features, config):
+    import torch
+    import torch.nn as nn
+
+    class DecisionTransformer(nn.Module):
+        def __init__(self):
+            super().__init__()
+            width, context = config.token_width, config.context_steps
+            self.state_in = nn.Linear(features * config.window_steps, width)
+            self.action_in = nn.Embedding(2, width)
+            self.return_in = nn.Linear(1, width) if config.return_conditioning == 'relative' else None
+            self.position = nn.Parameter(torch.zeros(context, width))
+            nn.init.normal_(self.position, std=0.02)
+            self.drop = nn.Dropout(config.dropout)
+            layer = nn.TransformerEncoderLayer(width, config.heads, 4 * width, config.dropout, activation='gelu',
+                                               batch_first=True, norm_first=True)
+            self.blocks = nn.TransformerEncoder(layer, config.blocks, enable_nested_tensor=False)
+            self.head = nn.Sequential(nn.LayerNorm(width), nn.Linear(width, 2))
+            self.register_buffer('mask', torch.triu(torch.full((context, context), float('-inf')), 1),
+                                 persistent=False)
+
+        def forward(self, states, previous, returns):
+            n = states.shape[1]
+            h = self.state_in(states) + self.action_in(previous) + self.position[:n]
+            if self.return_in is not None:
+                h = h + self.return_in(returns.unsqueeze(-1))
+            return self.head(self.blocks(self.drop(h), mask=self.mask[:n, :n], is_causal=True))
+
+    if config.return_conditioning not in ('relative', 'none'):
+        raise ValueError(f'unknown return_conditioning {config.return_conditioning!r} (relative or none)')
+    return DecisionTransformer()
+
+
+class DecisionTransformerAgent(DeepAgent):
+    config_class = DTConfig
+    algorithm = 'dt'
+
+    def networks(self):
+        return {'dt': network(len(self.columns), self.config).to(device())}
+
+    # ----- training data ----------------------------------------------------------------------
+    def trajectories(self, videos, rng):
+        """Per video: actions (variants, T), previous actions and return tokens of the variants."""
+        cfg = self.config
+        jitter = np.random.default_rng(cfg.seed + 1)
+        conditioned = cfg.return_conditioning == 'relative'
+        noise = (np.linspace(0, cfg.max_noise, cfg.variants) if conditioned and cfg.variants > 1
+                 else np.zeros(cfg.variants))
+        out = []
+        for video in videos:
+            actions = np.empty((cfg.variants, len(video.labels)), dtype=np.int8)
+            returns = np.zeros((cfg.variants, len(video.labels)), dtype=np.float32)
+            for k, level in enumerate(noise):
+                reference = video.jittered(cfg.jitter_frames, jitter)
+                expert = (reference.labels >= 0.5).astype(np.int8)
+                actions[k] = corrupted_actions(expert, level, rng, video.reviewed)
+                if conditioned and level > 0:
+                    returns[k] = (trajectory_returns(reference, actions[k], self.reward, cfg.gamma)
+                                  - trajectory_returns(reference, expert, self.reward, cfg.gamma)) / cfg.return_scale
+            previous = np.concatenate([np.zeros((cfg.variants, 1), dtype=np.int8), actions[:, :-1]], axis=1)
+            out.append((actions, previous, returns))
+        return out
+
+    def fit(self, videos):
+        import torch
+
+        cfg, dev = self.config, device()
+        obs = self.prepare(videos)
+        net = self.nets['dt']
+        rng = np.random.default_rng(cfg.seed)
+        data = self.trajectories(videos, rng)
+        # One table for all videos: each video's rows are followed by window_steps - 1 rows of zeros (the
+        # training mean), so a look-ahead past its end reads missing values as the other agents do.
+        pad = cfg.window_steps - 1
+        offsets = np.cumsum([0] + [len(o) + pad for o in obs])[:-1]
+        width = obs[0].shape[1]
+        table = torch.from_numpy(np.concatenate([np.vstack([o, np.zeros((pad, width), np.float32)]) for o in obs])).to(dev)
+
+        def stacked(index):
+            parts = [np.concatenate([np.pad(d[index][k], (0, pad)) for d in data]) for k in range(cfg.variants)]
+            return torch.from_numpy(np.stack(parts)).to(dev)
+
+        actions, previous, returns = (stacked(i).long() if i < 2 else stacked(i) for i in range(3))
+        lengths = np.array([len(o) for o in obs])
+        video_p = lengths / lengths.sum()
+        near = [near_steps(v, cfg.near_steps) for v in videos]
+        context = min(cfg.context_steps, int(lengths.min()))
+        steps = torch.arange(context, device=dev)
+        look = torch.arange(cfg.window_steps, device=dev)
+        optimizer = torch.optim.AdamW(net.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay)
+        schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda u: min(1.0, (u + 1) / cfg.warmup_updates) * (
+            0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * min(1.0, u / cfg.updates)))))
+        print(f'Decision Transformer: {cfg.updates} updates of {cfg.batch} x {context} steps, '
+              f'{cfg.variants} trajectories per video ({cfg.return_conditioning} returns)', flush=True)
+        net.train()
+        started, losses, hits = time.time(), [], []
+        for update in range(cfg.updates):
+            vid = rng.choice(len(videos), size=cfg.batch, p=video_p)
+            start = np.empty(cfg.batch, dtype=np.int64)
+            for i, v in enumerate(vid):
+                if rng.random() < cfg.near_start_prob and len(near[v]):
+                    start[i] = near[v][rng.integers(len(near[v]))] - rng.integers(context)
+                else:
+                    start[i] = rng.integers(lengths[v] - context + 1)
+            start = np.clip(start, 0, lengths[vid] - context)
+            rows = torch.from_numpy(offsets[vid] + start).to(dev)[:, None] + steps
+            variant = torch.from_numpy(rng.integers(cfg.variants, size=cfg.batch)).to(dev)[:, None]
+            states = table[rows[..., None] + look].reshape(cfg.batch, context, -1)
+            target = actions[variant, rows]
+            logits = net(states, previous[variant, rows], returns[variant, rows])
+            loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), target.reshape(-1))
+            optimizer.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)
+            optimizer.step()
+            schedule.step()
+            losses.append(float(loss.detach()))
+            hits.append(float((logits.detach().argmax(-1) == target).float().mean()))
+            if (update + 1) % 250 == 0 or update + 1 == cfg.updates:
+                row = {'update': update + 1, 'loss': float(np.mean(losses)), 'accuracy': float(np.mean(hits)),
+                       'seconds': time.time() - started}
+                self.history.append(row)
+                if (update + 1) % 1000 == 0 or update + 1 == cfg.updates:
+                    print(f'  update {update + 1}/{cfg.updates}: loss {row["loss"]:.4f}, accuracy '
+                          f'{row["accuracy"]:.4f} ({row["seconds"]:.0f} s)', flush=True)
+                losses, hits = [], []
+        net.eval()
+        return self
+
+    # ----- prediction -------------------------------------------------------------------------
+    def rollout(self, obs, block=None):
+        """Greedy actions and logit differences (circling - background) over a whole video (exact)."""
+        import torch
+
+        cfg, dev, net = self.config, device(), self.nets['dt']
+        net.eval()
+        x = normalized(obs, self.mean, self.std)
+        total = len(x)
+        table = torch.from_numpy(np.vstack([x, np.zeros((cfg.window_steps - 1, x.shape[1]), np.float32)])).to(dev)
+        context = min(cfg.context_steps, total)
+        block = block or cfg.rollout_block
+        offsets = torch.arange(context, device=dev)
+        look = torch.arange(cfg.window_steps, device=dev)
+        actions = np.zeros(total, dtype=np.int8)
+        advantage = np.zeros(total, dtype=np.float32)
+        t = 0
+        with torch.no_grad():
+            while t < total:
+                n = min(block, total - t)
+                guess = actions[t - 1] if t else 0
+                sequence = actions.copy()
+                sequence[t:t + n] = guess
+                previous = torch.from_numpy(np.r_[0, sequence[:-1]].astype(np.int64)).to(dev)
+                j = np.arange(t, t + n)
+                first = np.maximum(0, j - context + 1)  # causal: a step before the context end reads window 0
+                rows = torch.from_numpy(first).to(dev)[:, None] + offsets
+                states = table[rows[..., None] + look].reshape(n, context, -1)
+                returns = torch.full((n, context), cfg.target_return / cfg.return_scale, device=dev)
+                logits = net(states, previous[rows], returns)
+                logits = logits[torch.arange(n, device=dev), torch.from_numpy(j - first).to(dev)].cpu().numpy()
+                predicted = (logits[:, 1] > logits[:, 0]).astype(np.int8)
+                wrong = np.flatnonzero(predicted != guess)
+                keep = int(wrong[0]) + 1 if len(wrong) else n
+                actions[t:t + keep], advantage[t:t + keep] = predicted[:keep], (logits[:keep, 1] - logits[:keep, 0])
+                t += keep
+        return actions, advantage
+
+    def predict_spans(self, obs, frame_count):
+        actions, advantage = self.rollout(obs)
+        modes, durations = trajectory_states(actions)
+        spans = [(start, end, 1 / (1 + np.exp(-float(np.mean(advantage[a:b + 1])))))
+                 for start, end, a, b in action_spans(actions, frame_count)]
+        return spans, {'action': actions, 'mode': modes, 'duration': durations, 'advantage': advantage}
+
+    def preferences(self, x):
+        raise NotImplementedError('the Decision Transformer acts on trajectories; use rollout or predict_spans')
+

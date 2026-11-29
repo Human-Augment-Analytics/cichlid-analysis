@@ -128,6 +128,31 @@ def merged_spans(spans):
     return np.asarray(out, dtype=np.int64).reshape(-1, 2)
 
 
+JITTER_LIMIT = 60  # frames (2 s): the largest move of a jittered span boundary
+
+
+def jitter_spans(spans, frame_count, sigma, rng, limit=JITTER_LIMIT):
+    """Training augmentation: move each span start and end by its own random number of frames.
+
+    Each shift is normal with mean 0 and standard deviation ``sigma`` frames, truncated (redrawn) to
+    ``[-k, k]`` with ``k = min(limit, span length // 4)``, then rounded. So no boundary moves more than
+    ``limit`` frames and a span keeps at least half its length. The result is clipped to the video
+    and merged again.
+    """
+    spans = np.asarray(spans, dtype=np.int64).reshape(-1, 2)
+    if sigma <= 0 or not len(spans):
+        return spans
+    bound = np.broadcast_to(np.minimum(limit, (spans[:, 1] - spans[:, 0] + 1) // 4)[:, None], spans.shape)
+    shift = np.where(bound > 0, rng.normal(0, sigma, spans.shape), 0.0)  # spans under 4 frames stay put
+    outside = np.abs(shift) > bound
+    while outside.any():
+        shift[outside] = rng.normal(0, sigma, int(outside.sum()))
+        outside = np.abs(shift) > bound
+    shift = np.rint(shift).astype(np.int64)
+    moved = np.clip(spans + shift, 0, frame_count - 1)
+    return merged_spans(moved.tolist())
+
+
 def transition(mode, duration, action):
     mode, duration = np.asarray(mode), np.asarray(duration)
     action = np.broadcast_to(np.asarray(action, dtype=np.int8), mode.shape)

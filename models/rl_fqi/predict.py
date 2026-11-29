@@ -21,7 +21,8 @@ from models.rl_fqi.features import step_observations
 from models.rl_fqi.train import NAMES
 
 AGENTS = {'fqi': 'models.rl_fqi.fqi:BoostedFQI', 'ppo': 'models.rl_deep.ppo:PPOAgent',
-          'ddpg': 'models.rl_deep.ddpg:DDPGAgent'}
+          'ddpg': 'models.rl_deep.ddpg:DDPGAgent', 'nfqi': 'models.rl_deep.nfqi:NeuralFQI',
+          'dt': 'models.rl_deep.dt:DecisionTransformerAgent'}
 
 
 def load_agent(saved):
@@ -29,8 +30,8 @@ def load_agent(saved):
     return getattr(importlib.import_module(module), cls).from_state(saved['agent'])
 
 
-def predict(feature='pairmotion', output_dir=None, names=NAMES, train_module='models.rl_fqi.train'):
-    name = model_name(names[feature])
+def predict(feature='pairmotion', output_dir=None, names=NAMES, train_module='models.rl_fqi.train', name=None):
+    name = model_name(name or names[feature])
     path = OUTPUTS / name / 'model.joblib'
     if not path.exists():
         raise SystemExit(f'{path} not found: run `python -m {train_module} --features {feature}` first')
@@ -70,8 +71,9 @@ def main(names=NAMES, train_module='models.rl_fqi.train'):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--features', choices=sorted(names), default='pairmotion')
     parser.add_argument('--output-dir', type=Path, default=None, help='default outputs/predictions/<name>')
+    parser.add_argument('--name', default=None, help='the --name the model was trained with, if any')
     args = parser.parse_args()
-    predict(args.features, args.output_dir, names, train_module)
+    predict(args.features, args.output_dir, names, train_module, args.name)
 
 
 if __name__ == '__main__':

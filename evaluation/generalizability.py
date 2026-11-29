@@ -73,13 +73,21 @@ MODELS = {
         'annotated_negatives': True,
         'predict': [['-m', 'models.rl_fqi.predict', '--features', feature]]}
        for name, feature in (('rl_fqi_pairmotion', 'pairmotion'), ('rl_fqi_turns', 'pairturns'))},
-    # The same decision process learned with PPO and DDPG (models/rl_deep); a GPU is used if present.
+    # Span-boundary jitter augmentation (models/rl_fqi/mdp.py jitter_spans): normal shifts, sd 30 frames, at most 60.
+    'rl_fqi_turns_jitter30': {
+        'prepare': ['pair'],
+        'train': ['-m', 'models.rl_fqi.train', '--features', 'pairturns', '--skip-oof', '--jitter-frames', '30',
+                  '--name', 'rl_fqi_turns_jitter30'],
+        'annotated_negatives': True,
+        'predict': [['-m', 'models.rl_fqi.predict', '--features', 'pairturns', '--name', 'rl_fqi_turns_jitter30']]},
+    # The same decision process learned with PPO, DDPG and a Decision Transformer (models/rl_deep); a GPU is used
+    # if present.
     **{f'rl_{algorithm}_{suffix}': {
         'prepare': ['pair'] + (['pairmotion'] if feature == 'pairmotion' else []),
         'train': ['-m', 'models.rl_deep.train', '--algorithm', algorithm, '--features', feature, '--skip-oof'],
         'annotated_negatives': True,
         'predict': [['-m', 'models.rl_deep.predict', '--algorithm', algorithm, '--features', feature]]}
-       for algorithm in ('ppo', 'ddpg') for suffix, feature in (('pairmotion', 'pairmotion'), ('turns', 'pairturns'))},
+       for algorithm in ('ppo', 'ddpg', 'dt') for suffix, feature in (('pairmotion', 'pairmotion'), ('turns', 'pairturns'))},
 }
 
 
