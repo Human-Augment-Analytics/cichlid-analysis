@@ -146,6 +146,25 @@ class DecisionTransformerDataTests(unittest.TestCase):
         self.assertLess(returns[-1].min(), -1)
         np.testing.assert_array_equal(previous[:, 1:], actions[:, :-1])
 
+    def test_recovery_variants_train_expert_targets_with_noisy_history(self):
+        videos = synthetic_videos(1)
+        columns = ['a', 'b', 'c']
+        agent = DecisionTransformerAgent(DTConfig(variants=5, jitter_frames=15), Reward(), columns)
+        (behaviour, behaviour_history, behaviour_returns), = agent.trajectories(videos, np.random.default_rng(0))
+        agent.config.recovery_variants = 2
+        (targets, history, returns), = agent.trajectories(videos, np.random.default_rng(0))
+
+        recovery, regular = [1, 3], [0, 2, 4]
+        np.testing.assert_array_equal(history, behaviour_history)
+        np.testing.assert_array_equal(targets[regular], behaviour[regular])
+        np.testing.assert_array_equal(returns[regular], behaviour_returns[regular])
+        np.testing.assert_array_equal(returns[recovery], 0)
+        self.assertTrue(np.any(history[recovery, 1:] != targets[recovery, :-1]))
+
+        agent.config.max_noise = 0
+        (expert, _, _), = agent.trajectories(videos, np.random.default_rng(0))
+        np.testing.assert_array_equal(targets[recovery], expert[recovery])
+
     def test_video_standardization_and_embedding_projection(self):
         from models.rl_deep.dt import video_centred
         rng = np.random.default_rng(0)

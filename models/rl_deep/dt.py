@@ -19,6 +19,9 @@ behaviour trajectory
     split by a short gap with probability ``0.3 e``, and on average ``e`` times the number of spans
     false spans are added (half of them inside reviewed hard negatives, if the video has any).
     The ``variants`` trajectories of a video have noise levels spread evenly from 0 to ``max_noise``.
+    With ``recovery_variants > 0``, some noisy variants keep the behaviour history as input and
+    use the expert labels as targets at return zero. This trains the rollout to recover when its
+    own previous labels disagree with the annotation.
 reference annotation
     The annotation that a trajectory's rewards and its expert come from: with ``jitter_frames > 0``,
     each variant has its own copy with moved span boundaries (``mdp.jitter_spans``), as for the
@@ -89,6 +92,7 @@ class DTConfig:
     input_normalization: str = 'train'  # or 'video' (see Inputs above)
     embedding_pcs: int = 16
     seed: int = 42
+    recovery_variants: int = 0
 
 
 def moments(arrays):
@@ -306,24 +310,31 @@ class DecisionTransformerAgent(DeepAgent):
 
     # ----- training data ----------------------------------------------------------------------
     def trajectories(self, videos, rng):
-        """Per video: actions (variants, T), previous actions and return tokens of the variants."""
+        """Per video: target actions (variants, T), previous behaviour actions and return tokens."""
         cfg = self.config
         jitter = np.random.default_rng(cfg.seed + 1)
         conditioned = cfg.return_conditioning == 'relative'
+        if not 0 <= cfg.recovery_variants < cfg.variants:
+            raise ValueError('recovery_variants must be between 0 and variants - 1')
+        if cfg.recovery_variants and not conditioned:
+            raise ValueError('recovery_variants requires relative return conditioning')
+        recovery = set(np.linspace(0, cfg.variants, cfg.recovery_variants + 2, dtype=int)[1:-1])
         noise = (np.linspace(0, cfg.max_noise, cfg.variants) if conditioned and cfg.variants > 1
                  else np.zeros(cfg.variants))
         out = []
         for video in videos:
             actions = np.empty((cfg.variants, len(video.labels)), dtype=np.int8)
+            previous = np.zeros_like(actions)
             returns = np.zeros((cfg.variants, len(video.labels)), dtype=np.float32)
             for k, level in enumerate(noise):
                 reference = video.jittered(cfg.jitter_frames, jitter)
                 expert = (reference.labels >= 0.5).astype(np.int8)
-                actions[k] = corrupted_actions(expert, level, rng, video.reviewed)
-                if conditioned and level > 0:
-                    returns[k] = (trajectory_returns(reference, actions[k], self.reward, cfg.gamma)
+                behaviour = corrupted_actions(expert, level, rng, video.reviewed)
+                previous[k, 1:] = behaviour[:-1]
+                actions[k] = expert if k in recovery else behaviour
+                if conditioned and level > 0 and k not in recovery:
+                    returns[k] = (trajectory_returns(reference, behaviour, self.reward, cfg.gamma)
                                   - trajectory_returns(reference, expert, self.reward, cfg.gamma)) / cfg.return_scale
-            previous = np.concatenate([np.zeros((cfg.variants, 1), dtype=np.int8), actions[:, :-1]], axis=1)
             out.append((actions, previous, returns))
         return out
 

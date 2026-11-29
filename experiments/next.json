@@ -1,0 +1,7 @@
+{
+  "name": "iter01_dt_recovery",
+  "algorithm": "dt",
+  "flags": ["--window-steps", "8", "--recovery-variants", "5"],
+  "augment": {"margin_s": 30, "background_share": 0.05, "chunk_s": 60},
+  "hypothesis": "Training the DT to predict expert actions at return zero after a corrupted action history should improve F1@50 by keeping rollout errors from propagating into extra, merged, or truncated bouts."
+}
