@@ -49,9 +49,12 @@ class DeepAgent:
 
     def preference_table(self, obs, chunk=8192):
         """``P[t, mode, action]``: the policy's preference for each action in both modes."""
+        return self.normalized_table(normalized(obs, self.mean, self.std), chunk)
+
+    def normalized_table(self, obs, chunk=8192):
+        """``preference_table`` of already standardized step observations."""
         import torch
 
-        obs = normalized(obs, self.mean, self.std)
         out = np.empty((len(obs), 2, 2), dtype=np.float32)
         dev = device()
         with torch.no_grad():

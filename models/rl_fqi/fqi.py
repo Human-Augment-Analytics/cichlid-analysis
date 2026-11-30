@@ -27,12 +27,12 @@ Sample efficiency comes from three choices:
 from __future__ import annotations
 
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 
-from models.rl_fqi.mdp import (STEP, Reward, action_spans, expert_states,
-                               greedy_rollout, merged_spans, rewards, step_labels, transition)
+from models.rl_fqi.mdp import (STEP, Reward, action_spans, expert_states, greedy_rollout, jitter_spans,
+                               merged_spans, rewards, step_labels, transition)
 
 XGB_PARAMS = dict(tree_method='hist', max_depth=6, eta=0.2, min_child_weight=20, subsample=0.8,
                   colsample_bytree=0.8, reg_lambda=5.0, base_score=0.0, objective='reg:squarederror',
@@ -51,6 +51,10 @@ class Config:
     window_steps: int = 4
     near_steps: int = 120
     background_keep: float = 0.2
+    # Augmentation: standard deviation (frames) of the random move of each annotated span start and
+    # end, at most mdp.JITTER_LIMIT (60) frames. Each state set (expert, random and greedy-policy states)
+    # of a video gets its own draw. 0: the annotation as is.
+    jitter_frames: int = 0
     seed: int = 42
     xgb: dict = field(default_factory=lambda: dict(XGB_PARAMS))
 
@@ -83,6 +87,13 @@ class Video:
             mask = np.pad(mask, (0, len(labels) * STEP - frame_count))
             reviewed = mask.reshape(-1, STEP).any(axis=1)
         return cls(name, np.asarray(obs, dtype=np.float32), int(frame_count), spans, labels, reviewed)
+
+    def jittered(self, sigma, rng):
+        """This video with randomly moved span boundaries (``mdp.jitter_spans``); the same video if 0."""
+        if sigma <= 0:
+            return self
+        spans = jitter_spans(self.spans, self.frame_count, sigma, rng)
+        return replace(self, spans=spans, labels=step_labels(spans, self.frame_count))
 
 
 def kept_steps(labels, config, rng, reviewed=None):
@@ -158,7 +169,54 @@ def concat(batches):
     return {key: np.concatenate([b[key] for b in batches]) for key in batches[0]}
 
 
-class BoostedFQI:
+class FittedQIteration:
+    """The FQI training rounds (counterfactual states, then greedy-policy states), for any Q-function.
+
+    Subclasses define ``fit_batch(batch, iterations, label)``, which runs ``iterations`` FQI
+    iterations on a fixed transition batch, and ``input_table(obs)``, the ``Q[t, mode, action]``
+    table of a training video's observations as ``training_inputs`` returns them. The default
+    ``training_inputs`` uses the videos as they are; a neural Q-function standardizes them first
+    (models/rl_deep/nfqi.py).
+    """
+
+    def training_inputs(self, videos):
+        return videos
+
+    def input_table(self, obs):
+        return self.q_table(obs)
+
+    def fit(self, videos):
+        cfg, rng = self.config, np.random.default_rng(self.config.seed)
+        jitter = np.random.default_rng(cfg.seed + 1)  # separate, so jitter_frames=0 trains as before
+        videos = self.training_inputs(videos)
+        kept, batches = {}, []
+        for video in videos:
+            t, weight = kept_steps(video.labels, cfg, rng, video.reviewed)
+            kept[video.name] = (t, weight)
+            sets = [video.jittered(cfg.jitter_frames, jitter) for _ in range(1 + cfg.random_states)]
+            mode, duration = expert_states(sets[0].labels)
+            states = [(mode[t], duration[t])] + [random_states(t, cfg, rng) for _ in range(cfg.random_states)]
+            for labelled, (m, d) in zip(sets, states):
+                batches.append(transitions(labelled, t, m, d, weight, self.reward, cfg.window_steps))
+        batch = concat(batches)
+        print(f'Round 1: {len(batch["r"]):,} counterfactual states from {sum(len(t) for t, _ in kept.values()):,} '
+              f'steps of {len(videos)} video(s)', flush=True)
+        self.fit_batch(batch, cfg.iterations, 'round 1')
+        for round_index in range(2, cfg.rounds + 1):
+            added = []
+            for video in videos:
+                t, weight = kept[video.name]
+                _, modes, durations, _ = greedy_rollout(self.input_table(video.obs))
+                added.append(transitions(video.jittered(cfg.jitter_frames, jitter), t, modes[t], durations[t],
+                                         weight, self.reward, cfg.window_steps))
+            batch = concat([batch, *added])
+            print(f'Round {round_index}: added {sum(len(b["r"]) for b in added):,} greedy-policy states, '
+                  f'{len(batch["r"]):,} in total', flush=True)
+            self.fit_batch(batch, cfg.refine_iterations, f'round {round_index}')
+        return self
+
+
+class BoostedFQI(FittedQIteration):
     def __init__(self, config=None, reward=None, columns=None):
         self.config = config or Config()
         self.reward = reward or Reward()
@@ -223,32 +281,6 @@ class BoostedFQI:
             if k == 0 or (k + 1) % 10 == 0 or k + 1 == iterations:
                 print(f'  {label} iteration {k + 1}/{iterations}: weighted |Bellman residual| {residual:.4f}',
                       flush=True)
-
-    def fit(self, videos):
-        cfg, rng = self.config, np.random.default_rng(self.config.seed)
-        kept, batches = {}, []
-        for video in videos:
-            t, weight = kept_steps(video.labels, cfg, rng, video.reviewed)
-            kept[video.name] = (t, weight)
-            mode, duration = expert_states(video.labels)
-            states = [(mode[t], duration[t])] + [random_states(t, cfg, rng) for _ in range(cfg.random_states)]
-            for m, d in states:
-                batches.append(transitions(video, t, m, d, weight, self.reward, cfg.window_steps))
-        batch = concat(batches)
-        print(f'Round 1: {len(batch["r"]):,} counterfactual states from {sum(len(t) for t, _ in kept.values()):,} '
-              f'steps of {len(videos)} video(s)', flush=True)
-        self.fit_batch(batch, cfg.iterations, 'round 1')
-        for round_index in range(2, cfg.rounds + 1):
-            added = []
-            for video in videos:
-                t, weight = kept[video.name]
-                _, modes, durations, _ = self.act(video.obs)
-                added.append(transitions(video, t, modes[t], durations[t], weight, self.reward, cfg.window_steps))
-            batch = concat([batch, *added])
-            print(f'Round {round_index}: added {sum(len(b["r"]) for b in added):,} greedy-policy states, '
-                  f'{len(batch["r"]):,} in total', flush=True)
-            self.fit_batch(batch, cfg.refine_iterations, f'round {round_index}')
-        return self
 
     # ----- persistence ------------------------------------------------------------------------
     def state(self):

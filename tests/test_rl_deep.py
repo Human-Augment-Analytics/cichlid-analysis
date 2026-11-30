@@ -1,4 +1,4 @@
-"""Replay environment, state encoding and learning tests for the PPO and DDPG agents."""
+"""Replay environment, state encoding and learning tests for the PPO, DDPG, Neural FQI and Decision Transformer agents."""
 
 import os
 import subprocess
@@ -10,6 +10,9 @@ import numpy as np
 
 from evaluation.metrics import evaluate_video
 from models.rl_deep.ddpg import DDPGAgent, DDPGConfig, Replay
+from models.rl_deep.dt import (DecisionTransformerAgent, DTConfig, corrupted_actions, discounted_returns,
+                               trajectory_returns, trajectory_states)
+from models.rl_deep.nfqi import NeuralFQI, NFQIConfig
 from models.rl_deep.env import EXTRA_INPUTS, ReplayEnv, encode, normalization, normalized, table_inputs
 from models.rl_deep.ppo import PPOAgent, PPOConfig
 from models.rl_fqi.fqi import Video
@@ -73,6 +76,25 @@ class EnvironmentTests(unittest.TestCase):
         np.testing.assert_array_equal(env.mode, 0)
         np.testing.assert_array_equal(env.left, 3)
 
+    def test_jittered_environment_rewards_each_episode_from_its_label_variant(self):
+        video = synthetic_videos(1)[0]
+        reward = Reward()
+        plain = ReplayEnv([video], [video.obs], reward, 4, 16, 50, 10, 1.0, np.random.default_rng(0))
+        env = ReplayEnv([video], [video.obs], reward, 4, 16, 50, 10, 1.0, np.random.default_rng(0),
+                        jitter_frames=30, jitter_variants=4, jitter_seed=1)
+        np.testing.assert_array_equal(env.t, plain.t)  # the same episodes as without jitter
+        self.assertEqual(len(env.variants[0]), 4)
+        self.assertFalse(all(np.array_equal(v.spans, video.spans) for v in env.variants[0]))
+        for _ in range(60):
+            action = np.random.default_rng(len(env.t)).integers(0, 2, 16).astype(np.int8)
+            variant = env.variant.copy()
+            out = env.step(action)
+            for i in range(16):
+                labelled = env.variants[0][variant[i]]
+                expected = rewards(out['t'][i:i + 1], out['mode'][i:i + 1], out['duration'][i:i + 1],
+                                   action[i:i + 1], labelled.labels, labelled.spans, video.frame_count, reward)
+                np.testing.assert_allclose(out['reward'][i:i + 1], expected)
+
     def test_replay_buffer_wraps(self):
         replay = Replay(5)
         for start in (0, 3):
@@ -82,12 +104,110 @@ class EnvironmentTests(unittest.TestCase):
         np.testing.assert_array_equal(replay.data['t'], [5, 1, 2, 3, 4])
 
 
-def check_learning(name, network='mlp'):
+class DecisionTransformerDataTests(unittest.TestCase):
+    def test_noise_free_behaviour_is_the_expert_and_noise_adds_errors(self):
+        video = synthetic_videos(1)[0]
+        expert = (video.labels >= 0.5).astype(np.int8)
+        rng = np.random.default_rng(0)
+        np.testing.assert_array_equal(corrupted_actions(expert, 0.0, rng), expert)
+        noisy = corrupted_actions(expert, 0.5, rng)
+        self.assertGreater((noisy != expert).sum(), 0)
+        reviewed = np.zeros(len(expert), dtype=bool)
+        reviewed[100:110] = True
+        hits = [corrupted_actions(np.zeros_like(expert), 1.0, np.random.default_rng(s), reviewed)[100:110].any()
+                for s in range(40)]
+        self.assertGreater(np.mean(hits), 0.1)  # false spans go into reviewed hard negatives
+
+    def test_returns_and_states_follow_the_shared_rewards(self):
+        r = np.array([1.0, -2.0, 0.5, 3.0])
+        g = discounted_returns(r, 0.9)
+        np.testing.assert_allclose(g, [1 + 0.9 * (-2 + 0.9 * (0.5 + 0.9 * 3)), -2 + 0.9 * (0.5 + 0.9 * 3),
+                                       0.5 + 0.9 * 3, 3.0])
+        actions = np.array([0, 1, 1, 0, 0, 1], dtype=np.int8)
+        modes, durations = trajectory_states(actions)
+        np.testing.assert_array_equal(modes, [0, 0, 1, 1, 0, 0])
+        np.testing.assert_array_equal(durations, [1, 2, 1, 2, 1, 2])
+        video = synthetic_videos(1)[0]
+        expert = (video.labels >= 0.5).astype(np.int8)
+        reward = Reward()
+        modes, durations = trajectory_states(expert)
+        r = rewards(np.arange(len(expert)), modes, durations, expert, video.labels, video.spans, video.frame_count,
+                    reward)
+        np.testing.assert_allclose(trajectory_returns(video, expert, reward, 0.95)[-1], r[-1])
+
+    def test_expert_variant_has_zero_return_token(self):
+        videos = synthetic_videos(1)
+        agent = DecisionTransformerAgent(DTConfig(variants=4, jitter_frames=15), Reward(), ['a', 'b', 'c'])
+        (actions, previous, returns), = agent.trajectories(videos, np.random.default_rng(0))
+        np.testing.assert_array_equal(returns[0], 0)
+        # The rounded annotation is not always optimal (dropping a 2-step span saves its switch costs), but errors
+        # cost return on average.
+        self.assertLess(returns[1:].mean(), 0)
+        self.assertLess(returns[-1].min(), -1)
+        np.testing.assert_array_equal(previous[:, 1:], actions[:, :-1])
+
+    def test_video_standardization_and_embedding_projection(self):
+        from models.rl_deep.dt import video_centred
+        rng = np.random.default_rng(0)
+        obs = rng.normal(5, 3, (2000, 2)).astype(np.float32)
+        obs[:10, 1] = np.nan
+        std = np.array([3.0, 3.0], np.float32)
+        z = video_centred(obs, std)
+        self.assertLess(abs(np.median(z[:, 0])), 0.01)
+        np.testing.assert_array_equal(z[:10, 1], 0)
+        np.testing.assert_allclose(video_centred(obs + 7, std), z, atol=1e-4)  # a per-video offset cancels
+        np.testing.assert_allclose(np.std(z[:, 0]), 1.0, atol=0.05)  # the training scale is kept
+        columns = ['a', 'dino_000', 'dino_001', 'dino_002']
+        raw = np.column_stack([rng.normal(size=500), rng.normal(size=(500, 3)) @ np.diag([3.0, 1.0, 0.1])])
+        raw[:5, 1:] = np.nan
+        agent = DecisionTransformerAgent(DTConfig(embedding_pcs=2), Reward(), columns)
+        agent.fit_projection([raw])
+        out = agent.projected(raw)
+        self.assertEqual(out.shape, (500, 3))
+        self.assertEqual(agent.input_width(), 3)
+        self.assertTrue(np.isnan(out[:5, 1:]).all())
+        np.testing.assert_allclose(np.std(out[5:, 1:], axis=0), 1.0, atol=0.05)  # whitened
+
+    def test_blockwise_rollout_equals_step_by_step(self):
+        """Run in a child process (PyTorch; see LearnerTests)."""
+        root = Path(__file__).resolve().parents[1]
+        code = ('import numpy as np\n'
+                'from tests.test_rl_deep import synthetic_videos\n'
+                'from models.rl_deep.dt import DecisionTransformerAgent, DTConfig\n'
+                'from models.rl_fqi.mdp import Reward\n'
+                'video = synthetic_videos(1, steps=1600)[0]\n'
+                'agent = DecisionTransformerAgent(DTConfig(context_steps=16, token_width=32, heads=2, blocks=1),'
+                ' Reward(), ["a", "b", "c"])\n'
+                'agent.prepare([video])\n'
+                'for bias in (0.0, 0.3):\n'
+                '    agent.nets["dt"].head[1].bias.data[1] = bias  # a flickering and a mostly constant policy\n'
+                '    a1, d1 = agent.rollout(video.obs, block=1)\n'
+                '    a2, d2 = agent.rollout(video.obs, block=64)\n'
+                '    assert (a1 == a2).all() and 0 < a1.sum() < len(a1), (a1.sum(), (a1 != a2).sum())\n'
+                '    np.testing.assert_allclose(d1, d2, atol=1e-5)\n'
+                'agent.config.input_normalization = "video"\n'
+                'restored = DecisionTransformerAgent.from_state(agent.state())\n'
+                'np.testing.assert_allclose(restored.rollout(video.obs, block=64)[1], agent.rollout(video.obs, block=64)[1],'
+                ' atol=1e-5)\n')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root, env={**os.environ, 'PYTHONPATH': str(root)},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
+
+def check_learning(name, network='mlp', mode_encoding='input'):
     """Fit one agent on a synthetic video and check it on another; raises on failure."""
     videos = synthetic_videos()
     reward, columns = Reward(), ['signal', 'smooth', 'noise']
     size = {'network': network, 'hidden': 64, 'token_width': 32, 'heads': 2, 'blocks': 1}
-    if name == 'ppo':
+    if name == 'dt':
+        agent = DecisionTransformerAgent(DTConfig(context_steps=32, token_width=32, heads=2, blocks=1, updates=5000,
+                                                  batch=64, warmup_updates=100, near_steps=80, jitter_frames=15),
+                                         reward, columns)
+    elif name == 'nfqi':
+        agent = NeuralFQI(NFQIConfig(iterations=25, refine_iterations=10, epochs_per_iteration=2, minibatch=512,
+                                     near_steps=80, jitter_frames=15, mode_encoding=mode_encoding,
+                                     **size), Reward(mismatch_cost=0.0), columns)
+    elif name == 'ppo':
         agent = PPOAgent(PPOConfig(total_steps=200_000, n_envs=64, rollout_steps=64, minibatch=1024,
                                    near_steps=80, episode_steps=256, **size), reward, columns)
     else:
@@ -96,12 +216,16 @@ def check_learning(name, network='mlp'):
                                      near_steps=80, episode_steps=256, **size), reward, columns)
     agent.fit(videos[:1])
     result = held_out_scores(agent, videos[1])
-    assert result['frame_f1'] > (0.85 if name == 'ppo' else 0.75), result
+    assert result['frame_f1'] > (0.75 if name == 'ddpg' else 0.85), result
     assert result['f1@50'] > 0.6, result
     restored = type(agent).from_state(agent.state())
-    np.testing.assert_allclose(restored.preference_table(videos[1].obs[:50]),
-                               agent.preference_table(videos[1].obs[:50]), atol=1e-5)
-    print(f'{name} {network}: frame-F1 {result["frame_f1"]:.3f}, F1@50 {result["f1@50"]:.3f}')
+    if name == 'dt':
+        np.testing.assert_allclose(restored.rollout(videos[1].obs[:200])[1], agent.rollout(videos[1].obs[:200])[1],
+                                   atol=1e-4)
+    else:
+        np.testing.assert_allclose(restored.preference_table(videos[1].obs[:50]),
+                                   agent.preference_table(videos[1].obs[:50]), atol=1e-5)
+    print(f'{name} {network} {mode_encoding}: frame-F1 {result["frame_f1"]:.3f}, F1@50 {result["f1@50"]:.3f}')
 
 
 class LearnerTests(unittest.TestCase):
@@ -112,11 +236,12 @@ class LearnerTests(unittest.TestCase):
     def test_agents_learn_sustained_spans(self):
         root = Path(__file__).resolve().parents[1]
         # The transformer is checked with PPO only: DDPG with it takes about 2 minutes here.
-        for name, network in (('ppo', 'mlp'), ('ddpg', 'mlp'), ('ppo', 'transformer')):
-            with self.subTest(name=name, network=network):
+        for name, network, *more in (('ppo', 'mlp'), ('ddpg', 'mlp'), ('ppo', 'transformer'), ('nfqi', 'mlp'),
+                                     ('nfqi', 'transformer'), ('nfqi', 'mlp', 'heads'), ('dt', 'transformer')):
+            with self.subTest(name=name, network=network, mode_encoding=more):
                 result = subprocess.run(
                     [sys.executable, '-c',
-                     f'from tests.test_rl_deep import check_learning; check_learning({name!r}, {network!r})'],
+                     f'from tests.test_rl_deep import check_learning; check_learning({name!r}, {network!r}, *{more!r})'],
                     cwd=root, env={**os.environ, 'PYTHONPATH': str(root)}, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
 

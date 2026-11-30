@@ -23,6 +23,7 @@ if [[ -n "${MODELS:-}" ]]; then read -r -a MODEL_LIST <<< "$MODELS"; MODEL_ARGS=
 
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 # Fail before training rather than let ActionFormer fall back to CPU.
-uv run --frozen python -c "import torch; assert torch.cuda.is_available(), 'CUDA not available'; x = torch.ones(1, 1, 8, device='cuda'); torch.nn.functional.conv1d(x, torch.ones(1, 1, 3, device='cuda')); print('CUDA OK:', torch.cuda.get_device_name(0))"
+# CPU-only models (xgboost_*, lrcv_*): REQUIRE_CUDA=0 sbatch -p ice-cpu --gres=none ...
+[[ "${REQUIRE_CUDA:-1}" == 0 ]] || uv run --frozen python -c "import torch; assert torch.cuda.is_available(), 'CUDA not available'; x = torch.ones(1, 1, 8, device='cuda'); torch.nn.functional.conv1d(x, torch.ones(1, 1, 3, device='cuda')); print('CUDA OK:', torch.cuda.get_device_name(0))"
 uv run --frozen python -m evaluation.generalizability --fold-index "${SLURM_ARRAY_TASK_ID}" \
     --data-dir "${DATA_DIR}" "${MODEL_ARGS[@]}" ${ALIASES[@]+"${ALIASES[@]/#/--alias=}"}

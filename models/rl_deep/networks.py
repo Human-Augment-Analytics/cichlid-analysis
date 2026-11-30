@@ -39,7 +39,9 @@ class WindowTransformer(nn.Module):
         super().__init__()
         self.features, self.window_steps = features, window_steps
         self.step_in = nn.Linear(features, width)
-        self.extra_in = nn.Linear(extra, width)
+        # Without extra inputs the summary token is a learned vector (a class token).
+        self.extra_in = nn.Linear(extra, width) if extra else None
+        self.summary = None if extra else nn.Parameter(torch.zeros(1, 1, width))
         self.position = nn.Parameter(torch.zeros(window_steps + 1, width))
         nn.init.normal_(self.position, std=0.02)
         layer = nn.TransformerEncoderLayer(width, heads, 2 * width, dropout=0.0, activation='gelu',
@@ -50,7 +52,8 @@ class WindowTransformer(nn.Module):
     def forward(self, x):
         split = self.features * self.window_steps
         steps = self.step_in(x[:, :split].reshape(len(x), self.window_steps, self.features))
-        summary = self.extra_in(x[:, split:]).unsqueeze(1)
+        summary = (self.extra_in(x[:, split:]).unsqueeze(1) if self.extra_in is not None
+                   else self.summary.expand(len(x), 1, -1))
         tokens = torch.cat([summary, steps], dim=1) + self.position
         return self.head(self.blocks(tokens)[:, 0])
 

@@ -93,13 +93,21 @@ MODELS = {
         'annotated_negatives': True,
         'predict': [['-m', 'models.rl_fqi.predict', '--features', feature]]}
        for name, feature in (('rl_fqi_pairmotion', 'pairmotion'), ('rl_fqi_turns', 'pairturns'))},
-    # The same decision process learned with PPO and DDPG (models/rl_deep).
+    # Span-boundary jitter augmentation (models/rl_fqi/mdp.py jitter_spans): normal shifts, sd 30 frames, at most 60.
+    'rl_fqi_turns_jitter30': {
+        'prepare': ['pair'],
+        'train': ['-m', 'models.rl_fqi.train', '--features', 'pairturns', '--skip-oof', '--jitter-frames', '30',
+                  '--name', 'rl_fqi_turns_jitter30'],
+        'annotated_negatives': True,
+        'predict': [['-m', 'models.rl_fqi.predict', '--features', 'pairturns', '--name', 'rl_fqi_turns_jitter30']]},
+    # The same decision process learned with PPO, DDPG and a Decision Transformer (models/rl_deep); a GPU is used
+    # if present.
     **{f'rl_{algorithm}_{suffix}': {
         'prepare': ['pair'] + (['pairmotion'] if feature == 'pairmotion' else []),
         'train': ['-m', 'models.rl_deep.train', '--algorithm', algorithm, '--features', feature, '--skip-oof'],
         'annotated_negatives': True,
         'predict': [['-m', 'models.rl_deep.predict', '--algorithm', algorithm, '--features', feature]]}
-       for algorithm in ('ppo', 'ddpg') for suffix, feature in (('pairmotion', 'pairmotion'), ('turns', 'pairturns'))},
+       for algorithm in ('ppo', 'ddpg', 'dt') for suffix, feature in (('pairmotion', 'pairmotion'), ('turns', 'pairturns'))},
 }
 
 
@@ -142,7 +150,9 @@ def link_data(videos, data_dir, aliases, target=GENERALIZABILITY_DIR / 'data'):
     missing = []
     for video in videos:
         stem = aliases.get(video, video)
-        for suffix, required in (('.parquet', True), ('_pairs.parquet', True), ('.mp4', False)):
+        # _cvsteps.npz: optional computer-vision step features (models/common/cv_steps.py).
+        for suffix, required in (('.parquet', True), ('_pairs.parquet', True), ('.mp4', False),
+                                 ('_cvsteps.npz', False)):
             source, link = data_dir / f'{stem}{suffix}', target / f'{video}{suffix}'
             if not source.exists():
                 missing += [str(source)] if required else []
@@ -211,7 +221,7 @@ def run(args, env, log):
     return time.time() - started
 
 
-def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None, final=False, use_reviewed_negatives=True):
+def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None):
     """Train every model on the fold's training videos and predict its test video."""
     from models.common.config import write_finalized_spans
 
@@ -225,7 +235,7 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
     forbidden = sorted({test_video, holdout} & set(train_videos))
     if forbidden:
         raise SystemExit(f'{test_video} fold: training videos must not include {forbidden}')
-    folder = fold_dir(test_video, train_videos, default_train, folds_dir or (HOLDOUT_DIR if final else FOLDS_DIR))
+    folder = fold_dir(test_video, train_videos, default_train, folds_dir)
     folder.mkdir(parents=True, exist_ok=True)
     log = folder / 'run.log'
     base = {**os.environ, 'PYTHONPATH': str(ROOT), 'PYTHONUNBUFFERED': '1',
@@ -266,15 +276,11 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
         entry = status['models'][name] = {'annotated_negatives': annotated_negatives}
         save()
         if spec['train'] is None:  # decodes another model's fold model ('uses')
-            dependency = status['models'].get(spec['uses'], {})
-            if not dependency.get('predictions') or dependency.get('annotated_negatives') != annotated_negatives:
-                raise RuntimeError(f'{name} requires {spec["uses"]} fitted with the same reviewed-negatives setting')
+            if not (status['models'].get(spec['uses']) or {}).get('predictions'):
+                raise RuntimeError(f'{name} needs {spec["uses"]} trained in this fold first; list it before {name}')
             entry['train_seconds'], entry['decodes'] = 0.0, spec['uses']
         else:
-            command = spec['train']
-            if spec.get('annotated_negatives') and not annotated_negatives:
-                command = [*command, '--no-annotated-hard-negatives']
-            entry['train_seconds'] = round(run(command, train_env, log), 1)
+            entry['train_seconds'] = round(run(spec['train'], train_env, log), 1)
         save()
         entry['predict_seconds'] = round(sum(run(step, test_env, log) for step in spec['predict']), 1)
         if not (folder / predictions).is_file():
@@ -336,7 +342,6 @@ def main():
                              f'results go to {DEBUG_FOLDS_DIR.relative_to(ROOT)}/, not into the report')
     parser.add_argument('--folds-dir', type=Path, default=None,
                         help=f'fold output root (default {FOLDS_DIR.relative_to(ROOT)}); for a separate set of runs')
-    parser.add_argument('--final', action='store_true', help='train on every fold video and score the seeded holdout')
     args = parser.parse_args()
     if args.final and (args.fold or args.fold_index or args.train_videos is not None):
         parser.error('--final uses the seeded holdout and all cross-validation videos')
@@ -357,7 +362,7 @@ def main():
     needed = sorted(set([*(args.train_videos or cv_videos), *tests]))
     data = link_data(needed, args.data_dir or DATA_DIR, aliases)
     for test in tests:
-        run_fold(test, cv_videos, args.models, data, args.train_videos, holdout, args.folds_dir, final=args.final)
+        run_fold(test, cv_videos, args.models, data, args.train_videos, holdout, args.folds_dir)
 
 
 if __name__ == '__main__':

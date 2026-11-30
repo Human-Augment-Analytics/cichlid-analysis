@@ -1,4 +1,9 @@
-"""Step-level observations: the mean of the shared frame features over each 15-frame step."""
+"""Step-level observations: the mean of the shared frame features over each 15-frame step.
+
+A feature set that ends in 'flow' or 'flowdino' (for example 'pairmotionflow') is its base set plus the
+computer-vision step columns of ``<data dir>/<video>_cvsteps.npz`` (models/common/cv_steps.py): the optical-flow
+columns, and with 'flowdino' also the DINOv2 embedding of the pair crop.
+"""
 from __future__ import annotations
 
 import json
@@ -22,8 +27,66 @@ def _signature(video, feature, frame_count, data_dir):
             'inputs': {p.name: p.stat().st_size for p in inputs if p.exists()}}
 
 
+CV_SUFFIXES = ('flowdino', 'flow')
+
+
+def split_cv(feature):
+    """(base feature set, CV column groups): 'pairmotionflowdino' -> ('pairmotion', ('flow', 'dino'))."""
+    for suffix in CV_SUFFIXES:
+        if feature.endswith(suffix) and feature != suffix:
+            return feature[:-len(suffix)], ('flow', 'dino') if suffix == 'flowdino' else ('flow',)
+    return feature, ()
+
+
+def describe(feature):
+    from models.common.frame_model import DESCRIPTIONS
+
+    base, groups = split_cv(feature)
+    extra = {'flow': 'optical-flow rotation and motion of the closest fish pair and of the whole frame',
+             'dino': 'the DINOv2 embedding of the pair crop'}
+    return DESCRIPTIONS[base] + ''.join(f', plus {extra[g]}' for g in groups)
+
+
+# Signed rotation columns (+ = clockwise on screen) enter as magnitudes: circling goes both ways, and a signed input
+# would let a model learn the direction preference of its training videos.
+SIGNED = ('flow_omega_mid', 'flow_omega_act', 'flow_sign_mid', 'flow_sign_act', 'frame_omega', 'frame_sign')
+
+
+def cv_steps(video, groups, steps, data_dir=DATA_DIR):
+    """CV step columns of ``groups``; a short file is padded with missing values to ``steps`` rows.
+
+    The signed rotation columns become their absolute values, renamed '<name>_abs' (duplicates are dropped).
+    """
+    path = Path(data_dir) / f'{video}_cvsteps.npz'
+    if not path.exists():
+        raise FileNotFoundError(f'{path} not found: run python -m models.common.cv_steps for {video}')
+    saved = np.load(path, allow_pickle=False)
+    blocks, columns = [], []
+    for group in groups:
+        values = saved[group].astype(np.float32)
+        if abs(len(values) - steps) > 1:
+            raise ValueError(f'{path}: {len(values)} steps, expected {steps}')
+        out = np.full((steps, values.shape[1]), np.nan, np.float32)
+        out[:min(steps, len(values))] = values[:steps]
+        names = saved[f'{group}_columns'].tolist()
+        if group == 'flow':
+            keep = [i for i, n in enumerate(names) if n != 'flow_abs_sign_mid']  # = |flow_sign_mid|
+            out, names = out[:, keep], [names[i] for i in keep]
+            for i, n in enumerate(names):
+                if n in SIGNED:
+                    out[:, i], names[i] = np.abs(out[:, i]), f'{n}_abs'
+        blocks.append(out)
+        columns += names
+    return np.hstack(blocks), columns
+
+
 def step_observations(workdir, video, feature, meta, frame_count, data_dir=DATA_DIR):
     """(observations [steps, features], column names), cached in outputs/rl_fqi_steps/."""
+    base, groups = split_cv(feature)
+    if groups:
+        obs, columns = step_observations(workdir, video, base, meta, frame_count, data_dir)
+        extra, names = cv_steps(video, groups, len(obs), data_dir)
+        return np.hstack([obs, extra]), columns + names
     signature = _signature(video, feature, frame_count, data_dir)
     path = CACHE_DIR / f'{video}_{feature}.npz'
     info = path.with_suffix('.json')

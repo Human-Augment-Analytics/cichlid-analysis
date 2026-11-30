@@ -56,6 +56,11 @@ class DDPGConfig:
     episode_steps: int = 512
     near_steps: int = 120
     near_start_prob: float = 0.5
+    # Augmentation: standard deviation (frames) of the random move of each annotated span start and
+    # end, at most mdp.JITTER_LIMIT (60) frames, in jitter_variants copies of each video's annotation;
+    # each episode uses one (see env.py).
+    jitter_frames: int = 0
+    jitter_variants: int = 16
     window_steps: int = 4
     seed: int = 42
 
@@ -106,7 +111,7 @@ class DDPGAgent(DeepAgent):
         obs = self.prepare(videos)
         rng = np.random.default_rng(cfg.seed)
         env = ReplayEnv(videos, obs, self.reward, cfg.window_steps, cfg.n_envs, cfg.episode_steps,
-                        cfg.near_steps, cfg.near_start_prob, rng)
+                        cfg.near_steps, cfg.near_start_prob, rng, cfg.jitter_frames, cfg.jitter_variants, cfg.seed + 1)
         actor, critic = self.nets['actor'], self.nets['critic']
         actor_target, critic_target = copy.deepcopy(actor), copy.deepcopy(critic)
         actor_opt = torch.optim.Adam(actor.parameters(), lr=cfg.actor_lr)
