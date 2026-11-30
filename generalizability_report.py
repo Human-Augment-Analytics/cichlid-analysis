@@ -27,6 +27,10 @@ with app.setup(hide_code=True):
     MODAL_BATCH = os.environ.get("CIRCLING_MODAL_BATCH", "boosted-fqi-turns")
     BASELINE_MODAL_BATCH = os.environ.get("CIRCLING_BASELINE_MODAL_BATCH", "baseline-holdout")
     MATCHED_BASELINE_BATCH = "baseline-holdout-without-negatives"
+    # Seven-fold runs kept outside FOLDS_DIR: the reduced turns feature sets (PACE job 7402059) and the
+    # per-fold scores of the issue-19 comparison with and without reviewed negatives.
+    TURNS_REDUCED_DIR = GENERALIZABILITY_DIR / "turns_reduced" / "folds"
+    ISSUE19_SCORES = GENERALIZABILITY_DIR / "xgboost_hard_negative_comparison.csv"
     RL_MODEL = "rl_fqi_turns"
     BASELINE_MODELS = sorted(name for name in MODELS if not name.startswith("rl_"))
 
@@ -102,6 +106,9 @@ def _(cv_videos, holdout):
             (pl.col("model") == RL_MODEL) & pl.col("standard_train_set") & pl.col("test_video").is_in(cv_videos)
         )["test_video"].n_unique() == len(cv_videos):
             folds = folds.filter(pl.col("model") != RL_MODEL)
+    _reduced = fold_results(TURNS_REDUCED_DIR)
+    if not _reduced.is_empty():
+        folds = pl.concat([folds, _reduced], how="diagonal_relaxed") if not folds.is_empty() else _reduced
     folds = pl.concat([
         _data.with_columns(source=pl.lit(_source))
         for _data, _source in ((folds, "fold run"), (_modal, "Modal"))
@@ -131,6 +138,12 @@ def _(cv_videos, folds, holdout, metrics):
             source=pl.lit("plain xgboost"),
             reviewed_negatives=pl.when(pl.col("reviewed_negatives").cast(pl.String).str.to_lowercase() == "true")
             .then(pl.lit("with")).otherwise(pl.lit("without"))))
+    if ISSUE19_SCORES.exists():
+        # Only the two `with` configurations that no fold run has; the fold runs cover the others.
+        _parts.append(pl.read_csv(ISSUE19_SCORES, infer_schema_length=None).filter(
+            pl.col("scope").eq("seven-fold") & pl.col("reviewed_negatives")
+            & pl.col("model").is_in(["xgboost_pose_pair", "xgboost_pairmotion"])
+        ).with_columns(source=pl.lit("issue-19 run"), reviewed_negatives=pl.lit("with")))
     _rule = GENERALIZABILITY_DIR / "rule_based_scores.csv"
     if _rule.exists():
         _parts.append(pl.read_csv(_rule, infer_schema_length=None)
@@ -186,6 +199,12 @@ def _(cv_videos, folds, holdout, metrics):
           labels 0.5 s steps and outputs spans directly, so no threshold or minimum span length is
           applied after it. `rl_fqi_turns` uses the `turns` features of `lrcv_turns` and
           `xgboost_turns`; `rl_fqi_pairmotion` uses `pairmotion`.
+          The `with` rows of `xgboost_turns`, `xgboost_turns30` and `xgboost_turns28` are a separate
+          array of the same runner (PACE job 7402059, `turns_reduced/folds`). `turns30` keeps the 30
+          `turns` features that backward elimination kept; `turns28` drops two more of them.
+        - **issue-19 run.** `xgboost_pose_pair` and `xgboost_pairmotion` with reviewed negatives, from
+          the matched with/without comparison of issue 19 (`xgboost_hard_negative_comparison.csv`).
+          The same runner trained these folds; only their per-fold scores are kept.
         - **rule-based.** `models/rule_based/predict.py`: the refined rule of
           `models/rule_based/detector.py` (pair closer than 160 px; start at 0.75 turns in 4 s, continue
           above 0.4 turns; pauses under 3 s joined; spans of 2 s or more). It has no training step, so
@@ -221,7 +240,8 @@ def _(combined, results):
     from matplotlib.lines import Line2D
 
     _colors = {"with": "#7954c7", "without": "#2a9d8f", "unknown": "#9ca3af", "n/a": "#d97706"}
-    _markers = {"fold run": "o", "rule-based": "D", "plain xgboost": "s", "shared features": "^", "Modal": "P"}
+    _markers = {"fold run": "o", "issue-19 run": "v", "rule-based": "D", "plain xgboost": "s",
+                "shared features": "^", "Modal": "P"}
     _rows = combined.sort("f1@50", descending=False, nulls_last=False)
     _figure = Figure(figsize=(10, 0.32 * _rows.height + 1.6), layout="constrained")
     _axis = _figure.subplots()
@@ -271,37 +291,44 @@ def _(combined, holdout):
     _local = fold_results(HOLDOUT_DIR, final=True)
     if not _local.is_empty():
         _local = _local.filter(pl.col("model").is_in([RL_MODEL, *BASELINE_MODELS]))
-    _parts = [
-        _rows.with_columns(source=pl.lit(_source))
-        for _rows, _source in ((_modal, "Modal"), (_baselines, "Modal"), (_local, "local"))
-        if not _rows.is_empty()
-    ]
-    _historical = combined.filter(pl.col(f"f1@50_{holdout}").is_not_null()).select(
-        "model", "source", "reviewed_negatives",
-        pl.when(pl.col("source") == "rule-based").then(0).otherwise(7).alias("train_videos"),
-        pl.col(f"f1@50_{holdout}").alias("f1@50"), pl.col(f"frame_f1_{holdout}").alias("frame_f1"),
-    )
-    if not _historical.is_empty():
-        _parts.append(_historical)
-    _columns = ["model", "source", "train_videos", "reviewed_negatives", "f1@50", "frame_f1"]
-    _scores = pl.concat(_parts, how="diagonal_relaxed").sort("f1@50", descending=True) if _parts else pl.DataFrame()
-    _table = (mo.ui.table(_scores.select(_columns), selection=None, pagination=False)
-              if not _scores.is_empty() else mo.md("The final holdout results are pending."))
-
+    # Final runs of registered models, matched to a seven-fold row by model and reviewed-negatives setting.
+    _runs = [_rows.select("model", "reviewed_negatives", "train_videos", "f1@50", "frame_f1")
+             .with_columns(holdout_run=pl.lit(_run))
+             for _rows, _run in ((_modal, "Modal"), (_baselines, "Modal"), (_local, "local"))
+             if not _rows.is_empty()]
     _keys = ["model", "source", "reviewed_negatives"]
-    _registered = {"fold run": "registered", "Modal": "registered", "local": "registered"}
-    _normalize_source = pl.col("source").replace(_registered)
-    _expected = combined.select(_keys).with_columns(_normalize_source).unique()
-    _missing = _expected
-    if not _scores.is_empty():
-        _available = _scores.filter(pl.col("f1@50").is_finite()).select(_keys)
-        _missing = _expected.join(_available.with_columns(_normalize_source), on=_keys, how="anti")
-    _coverage = (f"**{_expected.height - _missing.height} of {_expected.height}** configurations from the "
-                 "seven-fold table have a final holdout score with the same reviewed-negatives setting.")
+    _registered = (pl.concat(_runs, how="diagonal_relaxed").unique(["model", "reviewed_negatives"], keep="first",
+                                                                   maintain_order=True)
+                   if _runs else pl.DataFrame(schema={"model": pl.String, "reviewed_negatives": pl.String}))
+    # Sources that are not registered models scored the holdout in the same run as their folds.
+    _same_run = combined.select(
+        *_keys, pl.when(pl.col("source") == "rule-based").then(0).otherwise(7).alias("train_videos"),
+        pl.col(f"f1@50_{holdout}").alias("f1@50"), pl.col(f"frame_f1_{holdout}").alias("frame_f1"),
+        pl.lit("same run as folds").alias("holdout_run"))
+    final_scores = (
+        combined.select(*_keys, pl.col("f1@50").alias("f1@50_7fold"), pl.col("f1@50_std").alias("f1@50_7fold_std"))
+        .join(_registered, on=["model", "reviewed_negatives"], how="left")
+        .join(_same_run, on=_keys, how="left", suffix="_same")
+        .with_columns(*[pl.coalesce(_c, f"{_c}_same").alias(_c)
+                        for _c in ("f1@50", "frame_f1", "train_videos", "holdout_run")])
+        .with_columns(pl.when(pl.col("f1@50").is_null()).then(None).otherwise(pl.col("holdout_run")).alias("holdout_run"))
+        .select(*_keys, "train_videos", "f1@50", "frame_f1", "f1@50_7fold", "f1@50_7fold_std", "holdout_run")
+        .sort("f1@50", "f1@50_7fold", descending=True, nulls_last=True)
+    )
+    _scored = final_scores.filter(pl.col("f1@50").is_finite())
+    _missing = final_scores.filter(~pl.col("f1@50").is_finite() | pl.col("f1@50").is_null())
+    _extra = (_registered.join(combined.select("model", "reviewed_negatives"), on=["model", "reviewed_negatives"],
+                               how="anti") if not _registered.is_empty() else _registered)
+    _coverage = (f"**{_scored.height} of {final_scores.height}** configurations from the seven-fold table have a final "
+                 "holdout score with the same reviewed-negatives setting")
+    _coverage += (", and every final holdout run belongs to one of them." if _extra.is_empty() else
+                  ". Final runs without a seven-fold configuration: " + ", ".join(
+                      f"`{_m}` ({_s})" for _m, _s in _extra.select("model", "reviewed_negatives").iter_rows()) + ".")
     if not _missing.is_empty():
         _coverage += " Missing " + ", ".join(
             f"`{_model}` ({_source}, {_setting})" for _model, _source, _setting
-            in _missing.sort(_keys).iter_rows()) + "."
+            in _missing.select(_keys).sort(_keys).iter_rows()) + "."
+
     _fqi_cv = combined.filter((pl.col("model") == RL_MODEL) & pl.col("complete")).head(1)
     _fqi_summary = "Boosted FQI holdout results are pending."
     if not _modal.is_empty():
@@ -315,14 +342,50 @@ def _(combined, holdout):
     _status = f"Modal holdout results are available for **{len(_done)} of {len(BASELINE_MODELS)}** registered baselines."
     if _pending:
         _status += " Still pending are " + ", ".join(f"`{_name}`" for _name in _pending) + "."
-    mo.vstack([
-        mo.md(f"## Final holdout performance on `{holdout}`\n\n"
-              "Trainable models fit all seven cross-validation videos before predicting the holdout. "
-              "The rule-based baseline has no training step.\n\n"
-              f"{_fqi_summary}\n\n{_status}\n\n{_coverage}"),
-        _table,
-    ])
-    return
+
+    _parts = [mo.md(f"## Final holdout performance on `{holdout}`\n\n"
+                    "Trainable models fit all seven cross-validation videos before predicting the holdout. "
+                    "The rule-based baseline has no training step. There is one row for each row of the "
+                    "seven-fold table. When a final Modal run of the same model and reviewed-negatives setting "
+                    "exists, the row takes its score (`holdout_run` Modal); otherwise the holdout score comes "
+                    "from the same run as the folds. `f1@50_7fold` and `f1@50_7fold_std` repeat the seven-fold "
+                    f"mean and standard deviation.\n\n{_fqi_summary}\n\n{_status}\n\n{_coverage}")]
+    if not _scored.is_empty():
+        from matplotlib.lines import Line2D as _Line2D
+        from matplotlib.patches import Patch as _Patch
+
+        _colors = {"with": "#7954c7", "without": "#2a9d8f", "unknown": "#9ca3af", "n/a": "#d97706"}
+        _rows = _scored.sort("f1@50", descending=False)
+        _figure = Figure(figsize=(10, 0.3 * _rows.height + 1.8), layout="constrained")
+        _axis = _figure.subplots()
+        _y = list(range(_rows.height))
+        _axis.barh(_y, _rows["f1@50"].to_list(), height=0.7, zorder=3,
+                   color=[_colors[_s] for _s in _rows["reviewed_negatives"]])
+        _axis.scatter(_rows["f1@50_7fold"].to_list(), _y, marker="|", s=140, linewidths=2.2,
+                      color="#1f2937", zorder=4)
+        for _i, (_value, _mean) in enumerate(_rows.select("f1@50", "f1@50_7fold").iter_rows()):
+            _axis.text(max(_value, _mean or 0) + 0.008, _i, f"{_value:.3f}", va="center", fontsize=7,
+                       color="#374151")
+        _axis.set(yticks=_y, xlim=(0, 1.04), ylim=(-0.7, _rows.height - 0.3),
+                  yticklabels=[f"{_m} ({_s}, {_n})" for _m, _s, _n
+                               in _rows.select("model", "source", "reviewed_negatives").iter_rows()],
+                  xlabel=f"F1@50 on {holdout} (bar) and mean F1@50 over the seven folds (tick)")
+        _axis.tick_params(axis="y", length=0, labelsize=8)
+        _axis.grid(axis="x", color="#e5e7eb")
+        _axis.spines[["top", "right", "left"]].set_visible(False)
+        _handles = ([_Patch(color=_c, label="no training" if _s == "n/a" else f"{_s} reviewed negatives")
+                     for _s, _c in _colors.items() if _s in set(_rows["reviewed_negatives"])]
+                    + [_Line2D([], [], color="#1f2937", marker="|", markersize=10, linestyle="",
+                              label="seven-fold mean")])
+        _figure.legend(handles=_handles, loc="outside lower center", ncols=len(_handles), frameon=False)
+        _buffer = BytesIO()
+        _figure.savefig(_buffer, format="png", dpi=150)
+        _parts.append(mo.image(_buffer.getvalue(), width="80%",
+                               alt=f"Holdout F1@50 on {holdout} for each seven-fold configuration"))
+    _parts.append(mo.ui.table(final_scores, selection=None, pagination=False) if not final_scores.is_empty()
+                  else mo.md("The final holdout results are pending."))
+    mo.vstack(_parts)
+    return (final_scores,)
 
 
 if __name__ == "__main__":
