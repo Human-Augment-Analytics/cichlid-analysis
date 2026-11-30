@@ -4,7 +4,6 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import modal
 
@@ -37,7 +36,7 @@ def collect(folder):
     return {str(path.relative_to(folder)): path.read_bytes() for path in files if path.is_file()}
 
 
-def run_models(video, names, final, batch, lane, work, use_reviewed_negatives):
+def run_models(video, names, final, batch, lane):
     import sys
     sys.path.insert(0, '/code')
     os.environ.update(OMP_NUM_THREADS='8', OPENBLAS_NUM_THREADS='8', MKL_NUM_THREADS='8',
@@ -46,6 +45,7 @@ def run_models(video, names, final, batch, lane, work, use_reviewed_negatives):
 
     holdout, cv = split_videos()
     phase = 'holdout' if final else 'folds'
+    work = Path('/tmp/evaluation')
     folder = work / video
     dest = Path('/artifacts/generalizability') / batch / phase / lane / video
     errors = {}
@@ -53,7 +53,7 @@ def run_models(video, names, final, batch, lane, work, use_reviewed_negatives):
         offset = (folder / 'run.log').stat().st_size if (folder / 'run.log').exists() else 0
         try:
             run_fold(video, cv, [name], '/artifacts/generalizability-inputs', holdout=holdout,
-                     folds_dir=work, final=final, use_reviewed_negatives=use_reviewed_negatives)
+                     folds_dir=work, final=final)
         except (RuntimeError, SystemExit) as error:
             errors[name] = str(error)
             print(f'{video} {name}: {error}', flush=True)
@@ -71,25 +71,23 @@ def run_models(video, names, final, batch, lane, work, use_reviewed_negatives):
 
 
 @app.function(**resources)
-def cpu_models(video, names, final, batch, lane, use_reviewed_negatives):
-    with TemporaryDirectory(prefix='cichlid-evaluation-') as work:
-        return run_models(video, names, final, batch, lane, Path(work), use_reviewed_negatives)
+def cpu_models(video, names, final, batch, lane):
+    return run_models(video, names, final, batch, lane)
 
 
 @app.function(gpu='L40S', **resources)
-def gpu_models(video, names, final, batch, lane, use_reviewed_negatives):
+def gpu_models(video, names, final, batch, lane):
     os.environ['RL_DEVICE'] = 'cuda'
-    with TemporaryDirectory(prefix='cichlid-evaluation-') as work:
-        return run_models(video, names, final, batch, lane, Path(work), use_reviewed_negatives)
+    return run_models(video, names, final, batch, lane)
 
 
 @app.function(timeout=20 * 3600)
-def run_batch(batch, stages, lanes, use_reviewed_negatives):
+def run_batch(batch, stages, lanes):
     results = {}
     for stage, videos in stages:
         final = stage == 'holdout'
         calls = [
-            (video, lane, (gpu_models if use_gpu else cpu_models).spawn(video, names, final, batch, lane, use_reviewed_negatives))
+            (video, lane, (gpu_models if use_gpu else cpu_models).spawn(video, names, final, batch, lane))
             for video in videos
             for lane, (use_gpu, names) in lanes.items()
         ]
@@ -108,8 +106,7 @@ def run_batch(batch, stages, lanes, use_reviewed_negatives):
 
 
 @app.local_entrypoint()
-def main(batch: str = '', models: str = 'rl_fqi_turns', phase: str = 'all', test: str = '',
-         without_reviewed_negatives: bool = False):
+def main(batch: str = '', models: str = '', phase: str = 'all', test: str = ''):
     from evaluation.generalizability import GENERALIZABILITY_DIR, MODELS, split_videos
 
     batch = batch or datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
@@ -118,25 +115,23 @@ def main(batch: str = '', models: str = 'rl_fqi_turns', phase: str = 'all', test
         raise ValueError(f'Unknown phase {phase}')
     if test and (phase != 'folds' or test not in cv):
         raise ValueError('--test requires --phase folds and a cross-validation video')
-    selected = sorted(set(models.split(',')))
+    selected = sorted(set(models.split(',')) if models else MODELS)
     for name in selected:
         dependency = MODELS[name].get('uses')
         if dependency and dependency not in selected:
             raise ValueError(f'{name} requires {dependency}')
     lanes = {}
     for name in selected:
-        use_gpu = name.startswith(('rl_ppo_', 'rl_ddpg_', 'actionformer_'))
+        use_gpu = name.startswith(('rl_ppo_', 'rl_ddpg_', 'rl_dt_', 'rl_nfqi_', 'actionformer_'))
         if use_gpu:
             lane = name.split('_')[1] if name.startswith('rl_') else 'actionformer'
         else:
             lane = 'fqi' if name.startswith('rl_fqi_') else 'frame'
-        if phase == 'holdout' and not name.startswith('rl_'):
-            lane = MODELS[name].get('uses', name)
         lanes.setdefault(lane, (use_gpu, []))[1].append(name)
     stages = [(stage, videos) for stage, videos in (('folds', [test] if test else cv), ('holdout', [holdout]))
               if phase in ('all', stage)]
     destination = GENERALIZABILITY_DIR / 'modal' / batch
-    call = run_batch.spawn(batch, stages, lanes, not without_reviewed_negatives)
+    call = run_batch.spawn(batch, stages, lanes)
     print(f'{batch}: {call.object_id}', flush=True)
     did_fail = False
     for relative_folder, (files, errors) in call.get().items():

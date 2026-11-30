@@ -118,8 +118,31 @@ MODELS = {
         'train': ['-m', 'models.rl_deep.train', '--algorithm', algorithm, '--features', feature, '--skip-oof'],
         'annotated_negatives': True,
         'predict': [['-m', 'models.rl_deep.predict', '--algorithm', algorithm, '--features', feature]]}
-       for algorithm in ('ppo', 'ddpg', 'dt') for suffix, feature in (('pairmotion', 'pairmotion'), ('turns', 'pairturns'))},
+       for algorithm in ('ppo', 'ddpg', 'dt', 'nfqi') for suffix, feature in (('pairmotion', 'pairmotion'), ('turns', 'pairturns'))},
 }
+
+
+
+# Local experiment configurations promoted to the same train/predict protocol.
+for _name, _algorithm, _feature, _flags in (
+    ('rl_ppo_pairmotion_transformer', 'ppo', 'pairmotion', ['--network', 'transformer']),
+    ('rl_ddpg_pairmotion_transformer', 'ddpg', 'pairmotion', ['--network', 'transformer']),
+    ('rl_nfqi_turns_jitter30', 'nfqi', 'pairturns', ['--jitter-frames', '30']),
+    ('rl_nfqi_turns_jitter30_transformer', 'nfqi', 'pairturns',
+     ['--jitter-frames', '30', '--network', 'transformer']),
+    ('rl_nfqi_turns_jitter30_heads', 'nfqi', 'pairturns', ['--jitter-frames', '30', '--mode-encoding', 'heads']),
+    ('rl_nfqi_turns_jitter30_e3', 'nfqi', 'pairturns', ['--jitter-frames', '30', '--epochs-per-iteration', '3']),
+    ('rl_nfqi_turns_jitter30_heads_e3', 'nfqi', 'pairturns',
+     ['--jitter-frames', '30', '--mode-encoding', 'heads', '--epochs-per-iteration', '3']),
+    ('rl_dt_turns_live', 'dt', 'pairturnslive', []),
+):
+    _args = ['--algorithm', _algorithm, '--features', _feature, '--name', _name]
+    MODELS[_name] = {
+        'prepare': ['pair'] + (['pairmotion'] if _feature == 'pairmotion' else []),
+        'train': ['-m', 'models.rl_deep.train', *_args, '--skip-oof', *_flags],
+        'annotated_negatives': True,
+        'predict': [['-m', 'models.rl_deep.predict', *_args]],
+    }
 
 
 def annotated_videos():
@@ -232,7 +255,7 @@ def run(args, env, log):
     return time.time() - started
 
 
-def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None):
+def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None, final=False):
     """Train every model on the fold's training videos and predict its test video."""
     from models.common.config import write_finalized_spans
 
@@ -246,7 +269,7 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
     forbidden = sorted({test_video, holdout} & set(train_videos))
     if forbidden:
         raise SystemExit(f'{test_video} fold: training videos must not include {forbidden}')
-    folder = fold_dir(test_video, train_videos, default_train, folds_dir)
+    folder = fold_dir(test_video, train_videos, default_train, folds_dir or (HOLDOUT_DIR if final else FOLDS_DIR))
     folder.mkdir(parents=True, exist_ok=True)
     log = folder / 'run.log'
     base = {**os.environ, 'PYTHONPATH': str(ROOT), 'PYTHONUNBUFFERED': '1',
@@ -353,6 +376,7 @@ def main():
                              f'results go to {DEBUG_FOLDS_DIR.relative_to(ROOT)}/, not into the report')
     parser.add_argument('--folds-dir', type=Path, default=None,
                         help=f'fold output root (default {FOLDS_DIR.relative_to(ROOT)}); for a separate set of runs')
+    parser.add_argument('--final', action='store_true', help='train on every fold video and score the seeded holdout')
     args = parser.parse_args()
     if args.final and (args.fold or args.fold_index or args.train_videos is not None):
         parser.error('--final uses the seeded holdout and all cross-validation videos')
@@ -373,7 +397,7 @@ def main():
     needed = sorted(set([*(args.train_videos or cv_videos), *tests]))
     data = link_data(needed, args.data_dir or DATA_DIR, aliases)
     for test in tests:
-        run_fold(test, cv_videos, args.models, data, args.train_videos, holdout, args.folds_dir)
+        run_fold(test, cv_videos, args.models, data, args.train_videos, holdout, args.folds_dir, final=args.final)
 
 
 if __name__ == '__main__':
