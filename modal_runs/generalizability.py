@@ -131,6 +131,8 @@ def main(batch: str = '', models: str = 'rl_fqi_turns', phase: str = 'all', test
             lane = 'fqi' if name.startswith('rl_fqi_') else 'frame'
         if name in LIVE_EXPERIMENTS or name == 'rl_dt_turns_live_swap':
             lane = name
+        if phase == 'holdout' and not name.startswith('rl_'):
+            lane = MODELS[name].get('uses', name)
         lanes.setdefault(lane, (use_gpu, []))[1].append(name)
     stages = [(stage, videos) for stage, videos in (('folds', [test] if test else cv), ('holdout', [holdout]))
               if phase in ('all', stage)]
