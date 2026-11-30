@@ -164,6 +164,11 @@ LIVE_EXPERIMENTS = {
     'rl_dt_turns_live_hp06': ('dt', [*_TUNED_LIVE_DT, '--token-width', '192', '--blocks', '3',
                                     '--dropout', '0.3', '--context-steps', '96', '--mirror', '--empty-margin', '290',
                                     '--background-share', '0.15', '--background-chunk', '60', *_SWAP_AUGMENT]),
+    # Stage-2 combination of outputs/rl_selection/augtune (specs/aug_combo.json): 2 transformed copies of every
+    # training video with swap, speed, track dropout and noise. Proxy F1@50 0.800 and 0.798 (seeds 0, 1).
+    'rl_dt_turns_live_combo': ('dt', [*_LIVE_AUGMENT, '--augment-copies', '2', '--augment-swap', '1',
+                                     '--augment-speed', '0.25', '--augment-dropout', '0.05', '--augment-noise', '0.1',
+                                     *_LIVE_DT]),
 }
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
@@ -310,7 +315,9 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
             # One spans file per fold: concurrent array tasks never share it.
             'CIRCLING_GROUND_TRUTH': write_finalized_spans(folder / 'finalized_spans.csv'),
             'CIRCLING_LABELS': 'ground_truth', 'CIRCLING_HARD_NEGATIVES': '0'}
-    train_env = {**base, 'CIRCLING_VIDEOS': ','.join(train_videos)}
+    # CIRCLING_MONITOR_VIDEOS: agents that support it (Decision Transformer) log their loss on the test video
+    # next to the training loss. The value is only printed and saved; it selects nothing.
+    train_env = {**base, 'CIRCLING_VIDEOS': ','.join(train_videos), 'CIRCLING_MONITOR_VIDEOS': test_video}
     test_env = {**base, 'CIRCLING_VIDEOS': test_video}
     status_path = folder / 'fold.json'
     status = json.loads(status_path.read_text()) if status_path.exists() else {}
@@ -403,6 +410,7 @@ MODAL_HOLDOUT_BATCHES = (
     os.environ.get('CIRCLING_MODAL_BATCH', 'boosted-fqi-turns'),
     os.environ.get('CIRCLING_BASELINE_MODAL_BATCH', 'baseline-holdout'),
     'baseline-holdout-without-negatives',
+    os.environ.get('CIRCLING_DT_MODAL_BATCH', 'dt-combo'),
 )
 
 

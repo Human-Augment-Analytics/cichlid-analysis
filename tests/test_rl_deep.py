@@ -424,6 +424,49 @@ class DecisionTransformerDataTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
 
+    def test_monitored_loss_curve_is_logged_without_changing_training(self):
+        root = Path(__file__).resolve().parents[1]
+        code = dedent('''
+            import tempfile
+            from pathlib import Path
+
+            import numpy as np
+            import torch
+
+            from models.rl_deep.dt import DecisionTransformerAgent, DTConfig
+            from models.rl_fqi.mdp import Reward
+            from models.rl_fqi.train import write_training_curve
+            from tests.test_rl_deep import synthetic_videos
+
+            videos = synthetic_videos(2, steps=1600)
+            config = dict(context_steps=16, token_width=32, heads=2, blocks=1, updates=500, batch=16,
+                          warmup_updates=20, near_steps=40, dropout=0.2)
+
+            def fitted(monitor):
+                agent = DecisionTransformerAgent(DTConfig(**config), Reward(), ['a', 'b', 'c'])
+                return agent.fit(videos[:1], monitor=monitor)
+
+            plain, watched = fitted(None), fitted(videos[1:])
+            assert [row['loss'] for row in plain.history] == [row['loss'] for row in watched.history[1:]]
+            for key, value in plain.nets['dt'].state_dict().items():
+                torch.testing.assert_close(watched.nets['dt'].state_dict()[key], value, rtol=0, atol=0)
+            assert 'heldout_loss' not in plain.history[0]
+            assert [row['update'] for row in watched.history] == [0, 250, 500]
+            for row in watched.history:
+                assert np.isfinite(row['train_eval_loss']) and np.isfinite(row['heldout_loss']), row
+            assert watched.history[-1]['train_eval_loss'] < watched.history[0]['train_eval_loss']
+
+            with tempfile.TemporaryDirectory() as folder:
+                write_training_curve(Path(folder), watched.history, ['held'])
+                lines = (Path(folder) / 'training_curve.csv').read_text().splitlines()
+                assert lines[0].split(',')[-2:] == ['train_eval_loss', 'heldout_loss'], lines[0]
+                assert len(lines) == 4 and (Path(folder) / 'training_curve.png').stat().st_size > 0
+        ''')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root,
+                                env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
 
 def check_learning(name, network='mlp', mode_encoding='input'):
     """Fit one agent on a synthetic video and check it on another; raises on failure."""

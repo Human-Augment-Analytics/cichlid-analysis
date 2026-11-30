@@ -34,6 +34,7 @@ resources = dict(cpu=8, memory=49152, timeout=8 * 3600, volumes={'/artifacts': v
 def collect(folder):
     files = [folder / name for name in ('fold.json', 'video_frames.json', 'run.log', 'errors.json')]
     files.extend((folder / 'predictions').glob('*/*.csv'))
+    files.extend(path for pattern in ('*/training_curve.csv', '*/training_curve.png') for path in folder.glob(pattern))
     return {str(path.relative_to(folder)): path.read_bytes() for path in files if path.is_file()}
 
 

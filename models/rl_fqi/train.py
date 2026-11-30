@@ -49,10 +49,12 @@ FQI_TEXT = ('Offline reinforcement learning (Boosted Fitted Q-Iteration). Every 
             'XGBoost trees on the Bellman residual. ')
 
 
-def load_videos(feature, annotations=FINALIZED_ANNOTATIONS, annotated_negatives=DEFAULT_ANNOTATED_NEGATIVES):
-    spans = read_annotations(annotations)
+def load_videos(feature, annotations=FINALIZED_ANNOTATIONS, annotated_negatives=DEFAULT_ANNOTATED_NEGATIVES,
+                videos=None):
+    """The selected videos (CIRCLING_VIDEOS), or ``videos`` from their own prepared step cache."""
+    spans = read_annotations(annotations, videos)
     counts = video_frames(sorted(spans))
-    workdir = mstcn_workdir()
+    workdir = mstcn_workdir(videos)
     meta = load_meta(workdir, sorted(counts))
     negatives = read_annotated_negatives(annotated_negatives, counts)
     videos, columns = [], None
@@ -163,17 +165,63 @@ def run_training(name, algorithm, title, method, feature, make_agent, config, re
         write_report(output_dir, f'{title}, {feature} (OOF only)', report)
         return report
     print(f'Final fit on {[v.name for v in videos]}', flush=True)
-    agent = make_agent(columns).fit(prepare(videos))
+    agent = make_agent(columns)
+    monitor = monitor_videos(feature, columns, annotated_negatives, agent)
+    agent = agent.fit(prepare(videos), monitor=monitor) if monitor else agent.fit(prepare(videos))
     joblib.dump({'agent': agent.state(), 'algorithm': algorithm, 'feature_set': feature,
                  'videos': report['videos']}, output_dir / 'model.joblib')
     rows = [evaluate(agent, v) for v in videos]
     report['in_sample'] = {'videos': rows, 'mean': summary(rows)}
     report['history'] = agent.history
+    report['monitor_videos'] = [v.name for v in monitor]
+    write_training_curve(output_dir, agent.history, [v.name for v in monitor])
     report['train_seconds'] = round(time.time() - started, 1)
     (output_dir / 'metrics.json').write_text(json.dumps(report, indent=2) + '\n')
     write_report(output_dir, f'{title}, {feature}', report)
     print(f'Wrote {output_dir} in {report["train_seconds"]:.0f} s', flush=True)
     return report
+
+
+def monitor_videos(feature, columns, annotated_negatives, agent):
+    """Held-out videos (CIRCLING_MONITOR_VIDEOS) whose loss the agent logs during training; [] if unset or unsupported.
+
+    The loss on them is only printed and saved (training_curve.csv). Nothing is selected or stopped with it.
+    """
+    import inspect
+    import os
+
+    names = sorted({v.strip() for v in os.environ.get('CIRCLING_MONITOR_VIDEOS', '').split(',') if v.strip()})
+    if not names or 'monitor' not in inspect.signature(agent.fit).parameters:
+        return []
+    videos, monitor_columns = load_videos(feature, annotated_negatives=annotated_negatives, videos=names)
+    if monitor_columns != columns:
+        raise ValueError(f'{names}: feature columns differ from the training videos')
+    return videos
+
+
+def write_training_curve(output_dir, history, monitor):
+    """training_curve.csv and training_curve.png from the agent's logged loss rows (nothing if none)."""
+    rows = [row for row in history if 'update' in row and 'loss' in row]
+    if not rows:
+        return
+    keys = list(dict.fromkeys(key for row in rows for key in row))
+    lines = [','.join(keys)] + [','.join('' if row.get(k) is None else f'{row[k]:.6g}' for k in keys) for row in rows]
+    (output_dir / 'training_curve.csv').write_text('\n'.join(lines) + '\n')
+    from matplotlib.figure import Figure
+
+    figure = Figure(figsize=(7, 4), layout='constrained')
+    axis = figure.subplots()
+    updates = [row['update'] for row in rows]
+    labels = {'loss': 'training batches (running mean, dropout on)',
+              'train_eval_loss': 'training videos (fixed windows)',
+              'heldout_loss': f'held-out {", ".join(monitor)} (fixed windows)'}
+    for key, label in labels.items():
+        if any(row.get(key) is not None for row in rows):
+            axis.plot(updates, [row.get(key) for row in rows], label=label, linewidth=1.5)
+    axis.set(xlabel='update', ylabel='weighted cross-entropy', title=output_dir.name)
+    axis.grid(color='#e5e7eb')
+    axis.legend(frameon=False)
+    figure.savefig(output_dir / 'training_curve.png', dpi=120)
 
 
 def train(feature='pairmotion', config=None, reward=None, oof=True, annotated_negatives=DEFAULT_ANNOTATED_NEGATIVES,

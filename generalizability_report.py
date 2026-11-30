@@ -28,6 +28,9 @@ with app.setup(hide_code=True):
     BASELINE_MODAL_BATCH = os.environ.get("CIRCLING_BASELINE_MODAL_BATCH", "baseline-holdout")
     MATCHED_BASELINE_BATCH = "baseline-holdout-without-negatives"
     RL_MODEL = "rl_fqi_turns"
+    # Live Decision Transformer with the stage-2 augmentation combination (outputs/rl_selection/augtune).
+    DT_MODAL_BATCH = os.environ.get("CIRCLING_DT_MODAL_BATCH", "dt-combo")
+    DT_MODEL = "rl_dt_turns_live_combo"
     BASELINE_MODELS = sorted(name for name in MODELS if not name.startswith("rl_"))
 
     METRICS = ("mof", "edit_score", "f1@10", "f1@25", "f1@50", "frame_precision", "frame_recall",
@@ -96,6 +99,10 @@ def _(cv_videos, holdout):
     if not _modal.is_empty():
         _modal = _modal.filter(pl.col("model") == RL_MODEL).unique(
             subset=["model", "test_video"], maintain_order=True)
+    _dt = fold_results(MODAL_DIR / DT_MODAL_BATCH / "folds", nested=True)
+    if not _dt.is_empty():
+        _dt = _dt.filter(pl.col("model") == DT_MODEL).unique(subset=["model", "test_video"], maintain_order=True)
+        _modal = pl.concat([_modal, _dt], how="diagonal_relaxed") if not _modal.is_empty() else _dt
     if not folds.is_empty():
         folds = folds.filter(~pl.col("model").str.starts_with("rl_") | (pl.col("model") == RL_MODEL))
         if not _modal.is_empty() and _modal.filter(
@@ -181,6 +188,12 @@ def _(cv_videos, folds, holdout, metrics):
           reviewed hard negatives and standard settings. It was selected from the existing seven-fold
           Boosted FQI results, where turns features scored 0.792 and pair-motion features scored 0.711.
           The final test uses the separate holdout.
+        - **Modal, live Decision Transformer.** `rl_dt_turns_live_combo` is the causal (live) Decision
+          Transformer of `models/rl_deep` with the stage-2 augmentation set of `outputs/rl_selection/augtune`.
+          Each training video gets a mirrored copy and 2 randomly transformed copies. The transforms are:
+          fish 1 and 2 exchanged, playback speed changed, short one-fish gaps added, and Gaussian noise
+          added. On the six-video development check it scored F1@50 0.800 and 0.798 (two seeds). It ran
+          on an L40S GPU, with reviewed hard negatives.
         - **fold run.** `evaluation/generalizability.py` as a Slurm array on PACE.
           `reviewed_negatives` is the setting `fold.json` records for each model (`unknown` when
           the record predates it). The current `xgboost_*` train CLIs add the reviewed negatives by
@@ -275,12 +288,15 @@ def _(combined, holdout):
     if not _baselines.is_empty():
         _baselines = _baselines.filter(pl.col("model").is_in(BASELINE_MODELS)).unique(
             subset=["model", "test_video", "reviewed_negatives"], maintain_order=True)
+    _dt = fold_results(MODAL_DIR / DT_MODAL_BATCH / "holdout", final=True, nested=True)
+    if not _dt.is_empty():
+        _dt = _dt.filter(pl.col("model") == DT_MODEL).unique(subset=["model", "test_video"], maintain_order=True)
     _local = fold_results(HOLDOUT_DIR, final=True)
     if not _local.is_empty():
         _local = _local.filter(pl.col("model").is_in([RL_MODEL, *BASELINE_MODELS]))
     _parts = [
         _rows.with_columns(source=pl.lit(_source))
-        for _rows, _source in ((_modal, "Modal"), (_baselines, "Modal"), (_local, "local"))
+        for _rows, _source in ((_modal, "Modal"), (_dt, "Modal"), (_baselines, "Modal"), (_local, "local"))
         if not _rows.is_empty()
     ]
     _historical = combined.filter(pl.col(f"f1@50_{holdout}").is_not_null()).select(
@@ -317,6 +333,14 @@ def _(combined, holdout):
         if not _fqi_cv.is_empty():
             _fqi_summary += (f" Its seven development folds averaged **{_fqi_cv['f1@50'][0]:.3f} F1@50** "
                              f"with SD **{_fqi_cv['f1@50_std'][0]:.3f}**.")
+    _dt_cv = combined.filter((pl.col("model") == DT_MODEL) & pl.col("complete")).head(1)
+    _dt_summary = "Live Decision Transformer holdout results are pending."
+    if not _dt.is_empty():
+        _dt_summary = (f"**The live Decision Transformer with combined augmentation** scored "
+                       f"**{_dt['f1@50'][0]:.3f} F1@50** and **{_dt['frame_f1'][0]:.3f} frame F1** on `{holdout}`.")
+        if not _dt_cv.is_empty():
+            _dt_summary += (f" Its seven development folds averaged **{_dt_cv['f1@50'][0]:.3f} F1@50** "
+                            f"with SD **{_dt_cv['f1@50_std'][0]:.3f}**.")
     _done = _baselines["model"].unique().to_list() if not _baselines.is_empty() else []
     _pending = sorted(set(BASELINE_MODELS) - set(_done))
     _status = f"Modal holdout results are available for **{len(_done)} of {len(BASELINE_MODELS)}** registered baselines."
@@ -326,8 +350,62 @@ def _(combined, holdout):
         mo.md(f"## Final holdout performance on `{holdout}`\n\n"
               "Trainable models fit all seven cross-validation videos before predicting the holdout. "
               "The rule-based baseline has no training step.\n\n"
-              f"{_fqi_summary}\n\n{_status}\n\n{_coverage}"),
+              f"{_fqi_summary}\n\n{_dt_summary}\n\n{_status}\n\n{_coverage}"),
         _table,
+    ])
+    return
+
+
+@app.cell(hide_code=True)
+def _(holdout):
+    _curves = []
+    for _phase in ("folds", "holdout"):
+        for _path in sorted((MODAL_DIR / DT_MODAL_BATCH / _phase).glob(f"*/*/{DT_MODEL}/training_curve.csv")):
+            _curves.append((_path.parents[1].name, pl.read_csv(_path)))
+    mo.stop(not _curves, mo.md("## Live Decision Transformer training curves\n\nNo training curves yet."))
+    _curves.sort(key=lambda _item: (_item[0] == holdout, _item[0]))
+    _columns = 4
+    _rows = -(-len(_curves) // _columns)
+    _figure = Figure(figsize=(3.2 * _columns, 2.5 * _rows + 0.6), layout="constrained")
+    _axes = _figure.subplots(_rows, _columns, sharex=True, sharey=True, squeeze=False).ravel()
+    _series = (("train_eval_loss", "training videos", "#257de0"), ("heldout_loss", "held-out test video", "#f47230"))
+    for _axis, (_video, _curve) in zip(_axes, _curves):
+        for _key, _label, _color in _series:
+            _axis.plot(_curve["update"], _curve[_key], color=_color, linewidth=2, label=_label)
+        _axis.set_title(f"{_video} (final holdout)" if _video == holdout else f"fold: {_video}", loc="left",
+                        fontsize=9)
+        _axis.grid(color="#e5e7eb", linewidth=0.8)
+        _axis.spines[["top", "right"]].set_visible(False)
+        _axis.tick_params(labelsize=8)
+    for _axis in _axes[len(_curves):]:
+        _axis.set_visible(False)
+    _figure.supxlabel("training update", fontsize=9)
+    _figure.supylabel("weighted cross-entropy", fontsize=9)
+    _figure.legend(handles=_axes[0].get_lines(), loc="outside lower center", ncols=2, frameon=False, fontsize=9)
+    _buffer = BytesIO()
+    _figure.savefig(_buffer, format="png", dpi=150)
+    _summary = pl.DataFrame([
+        {"test_video": _video, "train_loss_start": _curve["train_eval_loss"][0],
+         "train_loss_end": _curve["train_eval_loss"][-1], "heldout_loss_start": _curve["heldout_loss"][0],
+         "heldout_loss_min": _curve["heldout_loss"].min(),
+         "update_at_min": _curve["update"][_curve["heldout_loss"].arg_min()],
+         "heldout_loss_end": _curve["heldout_loss"][-1]}
+        for _video, _curve in _curves
+    ])
+    mo.vstack([
+        mo.md(f"""
+        ## Live Decision Transformer training curves
+
+        `{DT_MODEL}`, one panel for each run. Every 250 updates, the model scored the same fixed windows
+        in evaluation mode (no dropout): 512 windows from the training videos (with their augmented
+        copies) and 512 windows from the run's test video. The windows were drawn the same way as the
+        training windows. The loss is the training loss, the weighted cross-entropy of the labels. The
+        test-video loss was only recorded. It did not stop training or choose a model, and the check
+        windows did not change the training draws.
+        """),
+        mo.image(_buffer.getvalue(), width="90%",
+                 alt="Training and held-out loss against training update for each fold and the final holdout"),
+        mo.ui.table(_summary, selection=None, pagination=False),
     ])
     return
 

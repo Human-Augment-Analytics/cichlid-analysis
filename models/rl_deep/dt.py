@@ -456,7 +456,9 @@ class DecisionTransformerAgent(DeepAgent):
             out.append((actions, previous, returns))
         return out
 
-    def fit(self, videos):
+    def fit(self, videos, monitor=None):
+        """Train on ``videos``. ``monitor``: held-out videos whose loss is logged next to the training loss (both on
+        fixed windows in eval mode, every 250 updates). It is never used to select or stop anything."""
         import torch
 
         cfg, dev = self.config, device()
@@ -476,69 +478,68 @@ class DecisionTransformerAgent(DeepAgent):
         obs = self.prepare(videos)
         net = self.nets['dt']
         rng = np.random.default_rng(cfg.seed)
-        data = self.trajectories(videos, rng)
-        # One table for all videos: each video's rows are followed by window_steps - 1 rows of zeros (the
-        # training mean), so a look-ahead past its end reads missing values as the other agents do.
-        pad = cfg.window_steps - 1
-        offsets = np.cumsum([0] + [len(o) + pad for o in obs])[:-1]
-        width = obs[0].shape[1]
-        table = torch.from_numpy(np.concatenate([np.vstack([o, np.zeros((pad, width), np.float32)]) for o in obs])).to(dev)
-
-        def stacked(index):
-            parts = [np.concatenate([np.pad(d[index][k], (0, pad)) for d in data]) for k in range(cfg.variants)]
-            return torch.from_numpy(np.stack(parts)).to(dev)
-
-        actions, previous, returns = (stacked(i).long() if i < 2 else stacked(i) for i in range(3))
-        pause_rows = None
-        if cfg.pause_loss_weight > 1:
-            pauses = [np.pad(short_pause_mask(video.labels), (0, pad)) for video in videos]
-            pause_rows = torch.from_numpy(np.concatenate(pauses)).to(dev)
-        bout_start_rows = None
-        if cfg.bout_start_loss_weight > 1:
-            bout_starts = [np.pad(bout_start_mask(video.labels), (0, pad)) for video in videos]
-            bout_start_rows = torch.from_numpy(np.concatenate(bout_starts)).to(dev)
-        bout_weight_rows = None
-        if cfg.bout_length_loss_power:
-            weights = bout_length_weights([video.labels for video in videos], cfg.bout_length_loss_power)
-            padded_weights = [np.pad(row, (0, pad), constant_values=1.0) for row in weights]
-            bout_weight_rows = torch.from_numpy(np.concatenate(padded_weights)).to(dev)
-        lengths = np.array([len(o) for o in obs])
-        video_p = lengths / lengths.sum()
-        near = [near_steps(v, cfg.near_steps) for v in videos]
-        context = min(cfg.context_steps, int(lengths.min()))
-        start_cdfs = None if track_index is None else [
-            context_start_cdf(v, context, track_index, cfg.low_track_context_weight) for v in videos]
+        train_set = self.window_set(videos, obs, self.trajectories(videos, rng))
+        context = min(cfg.context_steps, int(train_set['lengths'].min()))
+        if track_index is not None:
+            train_set['start_cdfs'] = [context_start_cdf(v, context, track_index, cfg.low_track_context_weight)
+                                       for v in videos]
         steps = torch.arange(context, device=dev)
         look = torch.arange(cfg.window_steps, device=dev)
+
+        def batch_loss(data, vid, start, variant):
+            rows = torch.from_numpy(data['offsets'][vid] + start).to(dev)[:, None] + steps
+            variant = torch.from_numpy(variant).to(dev)[:, None]
+            states = data['table'][rows[..., None] + look].reshape(len(vid), context, -1)
+            target = data['actions'][variant, rows]
+            history = data['previous'][variant, rows]
+            logits = net(states, history, data['returns'][variant, rows])
+            loss = action_loss(logits, target, history, cfg,
+                               pauses=None if data['pauses'] is None else data['pauses'][rows],
+                               bout_starts=None if data['bout_starts'] is None else data['bout_starts'][rows],
+                               bout_weights=None if data['bout_weights'] is None else data['bout_weights'][rows])
+            return loss, logits, target
+
+        # Fixed check windows, drawn with the training sampler from their own generator (so the training draws
+        # do not change), for the training videos and for the monitored videos.
+        checks = {}
+        if monitor:
+            check_rng = np.random.default_rng(cfg.seed + 7)
+            count = 4 * cfg.batch
+            checks['train_eval_loss'] = (train_set, self.sample_windows(train_set, count, context, check_rng))
+            monitor_set = self.window_set(monitor, [self.inputs(v.obs) for v in monitor],
+                                          self.trajectories(monitor, np.random.default_rng(cfg.seed + 11)))
+            if int(monitor_set['lengths'].min()) < context:
+                raise ValueError(f'monitored videos are shorter than the {context}-step context')
+            checks['heldout_loss'] = (monitor_set, self.sample_windows(monitor_set, count, context, check_rng))
+
+        def check_losses():
+            net.eval()
+            out = {}
+            with torch.no_grad():
+                for key, (data, (vid, start, variant)) in checks.items():
+                    total = 0.0
+                    for first in range(0, len(vid), cfg.batch):
+                        part = slice(first, first + cfg.batch)
+                        loss, _, _ = batch_loss(data, vid[part], start[part], variant[part])
+                        total += float(loss) * len(vid[part])
+                    out[key] = total / len(vid)
+            net.train()
+            return out
+
         optimizer = torch.optim.AdamW(net.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay)
         schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda u: min(1.0, (u + 1) / cfg.warmup_updates) * (
             0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * min(1.0, u / cfg.updates)))))
         print(f'Decision Transformer: {cfg.updates} updates of {cfg.batch} x {context} steps, '
               f'{cfg.variants} trajectories per video ({cfg.return_conditioning} returns)', flush=True)
+        if checks:
+            print(f'  loss curve: training videos vs held-out {[v.name for v in monitor]}, '
+                  f'{4 * cfg.batch} fixed windows each (logged only)', flush=True)
+            self.history.append({'update': 0, 'loss': None, 'accuracy': None, 'seconds': 0.0, **check_losses()})
         net.train()
         started, losses, hits = time.time(), [], []
         for update in range(cfg.updates):
-            vid = rng.choice(len(videos), size=cfg.batch, p=video_p)
-            start = np.empty(cfg.batch, dtype=np.int64)
-            for i, v in enumerate(vid):
-                if rng.random() < cfg.near_start_prob and len(near[v]):
-                    start[i] = near[v][rng.integers(len(near[v]))] - rng.integers(context)
-                elif start_cdfs is not None:
-                    cdf = start_cdfs[v]
-                    start[i] = np.searchsorted(cdf, rng.random() * cdf[-1], side='right')
-                else:
-                    start[i] = rng.integers(lengths[v] - context + 1)
-            start = np.clip(start, 0, lengths[vid] - context)
-            rows = torch.from_numpy(offsets[vid] + start).to(dev)[:, None] + steps
-            variant = torch.from_numpy(rng.integers(cfg.variants, size=cfg.batch)).to(dev)[:, None]
-            states = table[rows[..., None] + look].reshape(cfg.batch, context, -1)
-            target = actions[variant, rows]
-            history = previous[variant, rows]
-            logits = net(states, history, returns[variant, rows])
-            loss = action_loss(logits, target, history, cfg,
-                               pauses=None if pause_rows is None else pause_rows[rows],
-                               bout_starts=None if bout_start_rows is None else bout_start_rows[rows],
-                               bout_weights=None if bout_weight_rows is None else bout_weight_rows[rows])
+            vid, start, variant = self.sample_windows(train_set, cfg.batch, context, rng)
+            loss, logits, target = batch_loss(train_set, vid, start, variant)
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)
@@ -548,14 +549,66 @@ class DecisionTransformerAgent(DeepAgent):
             hits.append(float((logits.detach().argmax(-1) == target).float().mean()))
             if (update + 1) % 250 == 0 or update + 1 == cfg.updates:
                 row = {'update': update + 1, 'loss': float(np.mean(losses)), 'accuracy': float(np.mean(hits)),
-                       'seconds': time.time() - started}
+                       'seconds': time.time() - started, **(check_losses() if checks else {})}
                 self.history.append(row)
                 if (update + 1) % 1000 == 0 or update + 1 == cfg.updates:
-                    print(f'  update {update + 1}/{cfg.updates}: loss {row["loss"]:.4f}, accuracy '
+                    curve = ''.join(f', {key.replace("_", " ")} {row[key]:.4f}' for key in checks)
+                    print(f'  update {update + 1}/{cfg.updates}: loss {row["loss"]:.4f}{curve}, accuracy '
                           f'{row["accuracy"]:.4f} ({row["seconds"]:.0f} s)', flush=True)
                 losses, hits = [], []
         net.eval()
         return self
+
+    def window_set(self, videos, obs, data):
+        """Device tensors to draw training windows from ``videos`` (standardized ``obs``, ``trajectories`` output)."""
+        import torch
+
+        cfg, dev = self.config, device()
+        # One table for all videos: each video's rows are followed by window_steps - 1 rows of zeros (the
+        # training mean), so a look-ahead past its end reads missing values as the other agents do.
+        pad = cfg.window_steps - 1
+        width = obs[0].shape[1]
+        table = torch.from_numpy(np.concatenate([np.vstack([o, np.zeros((pad, width), np.float32)])
+                                                 for o in obs])).to(dev)
+
+        def stacked(index):
+            parts = [np.concatenate([np.pad(d[index][k], (0, pad)) for d in data]) for k in range(cfg.variants)]
+            return torch.from_numpy(np.stack(parts)).to(dev)
+
+        def padded(rows, value=0):
+            return torch.from_numpy(np.concatenate([np.pad(row, (0, pad), constant_values=value)
+                                                    for row in rows])).to(dev)
+
+        lengths = np.array([len(o) for o in obs])
+        out = {'table': table, 'offsets': np.cumsum([0] + [len(o) + pad for o in obs])[:-1], 'lengths': lengths,
+               'video_p': lengths / lengths.sum(), 'near': [near_steps(v, cfg.near_steps) for v in videos],
+               'start_cdfs': None, 'actions': stacked(0).long(), 'previous': stacked(1).long(),
+               'returns': stacked(2), 'pauses': None, 'bout_starts': None, 'bout_weights': None}
+        if cfg.pause_loss_weight > 1:
+            out['pauses'] = padded([short_pause_mask(video.labels) for video in videos])
+        if cfg.bout_start_loss_weight > 1:
+            out['bout_starts'] = padded([bout_start_mask(video.labels) for video in videos])
+        if cfg.bout_length_loss_power:
+            out['bout_weights'] = padded(bout_length_weights([video.labels for video in videos],
+                                                             cfg.bout_length_loss_power), 1.0)
+        return out
+
+    def sample_windows(self, data, count, context, rng):
+        """(video, start step, trajectory variant) arrays for ``count`` windows, drawn as in training."""
+        cfg = self.config
+        vid = rng.choice(len(data['lengths']), size=count, p=data['video_p'])
+        start = np.empty(count, dtype=np.int64)
+        for i, v in enumerate(vid):
+            near = data['near'][v]
+            if rng.random() < cfg.near_start_prob and len(near):
+                start[i] = near[rng.integers(len(near))] - rng.integers(context)
+            elif data['start_cdfs'] is not None:
+                cdf = data['start_cdfs'][v]
+                start[i] = np.searchsorted(cdf, rng.random() * cdf[-1], side='right')
+            else:
+                start[i] = rng.integers(data['lengths'][v] - context + 1)
+        start = np.clip(start, 0, data['lengths'][vid] - context)
+        return vid, start, rng.integers(cfg.variants, size=count)
 
     # ----- prediction -------------------------------------------------------------------------
     def rollout(self, obs, block=None):
