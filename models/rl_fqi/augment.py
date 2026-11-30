@@ -138,6 +138,24 @@ def swap_map(columns):
     return source, sign
 
 
+def swap_copy_plan(columns):
+    """Names and (source, sign) of the swapped value of every column the fish swap changes (``swap_copy_features``).
+
+    rel_heading_rad_sin_mean -> swap_rel_heading_rad_sin_mean (its negation), bearing_1_* -> swap_bearing_1_* (the
+    bearing_2_* value), and so on. With these columns added, a swap of the two fish only exchanges input columns.
+    """
+    source, sign = swap_map(columns)
+    return [(f'swap_{name}', int(source[i]), float(sign[i])) for i, name in enumerate(columns)
+            if source[i] != i or sign[i] < 0]
+
+
+def swap_copy_features(obs, plan):
+    obs = np.asarray(obs, dtype=np.float32)
+    if not plan:
+        return np.zeros((len(obs), 0), dtype=np.float32)
+    return (obs[:, [j for _, j, _ in plan]] * np.array([s for *_, s in plan], dtype=np.float32)).astype(np.float32)
+
+
 def symmetric_plan(columns):
     """Swap-invariant features of the pair columns: names and (kind, i, j) for ``symmetric_features``.
 

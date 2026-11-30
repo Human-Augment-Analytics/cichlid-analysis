@@ -148,3 +148,16 @@ class SymmetricFeatureTests(unittest.TestCase):
         b = symmetric_features(obs[:, source] * sign, self.COLUMNS)
         np.testing.assert_allclose(a, b, equal_nan=True)
         self.assertTrue(np.isnan(a[3, :2]).all() and np.isfinite(a[3, 2:]).all())
+
+    def test_swap_copies_hold_the_swapped_values(self):
+        from models.rl_fqi.augment import swap_copy_features, swap_copy_plan, swap_map
+        plan = swap_copy_plan(self.COLUMNS)
+        self.assertEqual([n for n, *_ in plan], ['swap_bearing_1_rad_sin_mean', 'swap_bearing_2_rad_sin_mean',
+                                                 'swap_rel_heading_rad_sin_mean', 'swap_rel_heading_rad_sin_min',
+                                                 'swap_rel_heading_rad_sin_max', 'swap_dist_nose1_tailtip2_px_mean',
+                                                 'swap_dist_nose2_tailtip1_px_mean'])
+        obs = np.random.default_rng(1).normal(size=(5, len(self.COLUMNS))).astype(np.float32)
+        source, sign = swap_map(self.COLUMNS)
+        changed = [i for i in range(len(self.COLUMNS)) if source[i] != i or sign[i] < 0]
+        np.testing.assert_allclose(swap_copy_features(obs, plan), (obs[:, source] * sign)[:, changed])
+        np.testing.assert_allclose(swap_copy_features(obs, plan)[:, 2], -obs[:, 2])

@@ -73,7 +73,7 @@ import numpy as np
 
 from models.rl_deep.base import DeepAgent, device
 from models.rl_deep.env import normalized
-from models.rl_fqi.augment import mirror_map, symmetric_features, symmetric_plan
+from models.rl_fqi.augment import mirror_map, swap_copy_features, swap_copy_plan, symmetric_features, symmetric_plan
 from models.rl_fqi.mdp import STEP, Reward, action_spans, rewards
 
 
@@ -115,6 +115,7 @@ class DTConfig:
     low_track_context_weight: float = 1.0
     bout_length_loss_power: float = 0.0  # 1 gives each annotated bout at least 2 s long equal total weight.
     symmetric_features: int = 0  # 1 appends the swap-invariant pair features (augment.symmetric_plan) to the inputs.
+    swap_copy_features: int = 0  # 1 appends the fish-swapped value of every column the swap changes (augment.swap_copy_plan).
 
 
 def moments(arrays):
@@ -340,8 +341,11 @@ class DecisionTransformerAgent(DeepAgent):
     def symmetric(self):
         return symmetric_plan(self.columns) if self.config.symmetric_features else []
 
+    def swap_copies(self):
+        return swap_copy_plan(self.columns) if self.config.swap_copy_features else []
+
     def input_width(self):
-        extra = len(self.symmetric())
+        extra = len(self.symmetric()) + len(self.swap_copies())
         if self.projection is None:
             return len(self.columns) + extra
         return len(self.columns) - len(self.projection['index']) + len(self.projection['components']) + extra
@@ -375,6 +379,9 @@ class DecisionTransformerAgent(DeepAgent):
         plan = self.symmetric()
         if plan:
             out = np.hstack([out, symmetric_features(raw, self.columns, plan)])
+        copies = self.swap_copies()
+        if copies:
+            out = np.hstack([out, swap_copy_features(raw, copies)])
         return out
 
     def standardized(self, x):
