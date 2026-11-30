@@ -24,7 +24,8 @@ with app.setup(hide_code=True):
                                              fold_dir, fold_results, split_videos)
 
     MODAL_DIR = GENERALIZABILITY_DIR / "modal"
-    MODAL_BATCH = os.environ.get("CIRCLING_MODAL_BATCH", "merged-models")
+    MODAL_BATCH = os.environ.get("CIRCLING_MODAL_BATCH", "boosted-fqi-turns")
+    RL_MODEL = "rl_fqi_turns"
 
     METRICS = ("mof", "edit_score", "f1@10", "f1@25", "f1@50", "frame_precision", "frame_recall",
                "frame_f1", "frame_iou", "direction_f1", "direction_accuracy", "cycle_mae")
@@ -76,7 +77,7 @@ def _(cv_videos):
             "train_videos": ", ".join(_status.get("train_videos", [])) or "—",
             **{_name: ("✓" if (fold_dir(_video) / _entry.get("predictions", "")).is_file() else "…")
                if (_entry := _status["models"].get(_name)) else ""
-               for _name in [*BASELINE_MODELS, RL_MODEL]},
+               for _name in MODELS if not _name.startswith("rl_") or _name == RL_MODEL},
         })
     mo.vstack([
         mo.md("## Fold status\n\n✓ predictions written · … started, not finished · blank not run"),
@@ -91,12 +92,12 @@ def _(cv_videos, holdout):
     _modal = fold_results(MODAL_DIR / MODAL_BATCH / "folds", nested=True)
     if not _modal.is_empty():
         _modal = _modal.unique(subset=["model", "test_video"], maintain_order=True)
-    _swap = fold_results(GENERALIZABILITY_DIR / "modal_swap" / "folds")
-    if not _swap.is_empty():
-        _swap = _swap.filter(pl.col("model") == "rl_dt_turns_live_swap")
-        if not _modal.is_empty():
-            _swap = _swap.join(_modal.select("model", "test_video"), on=["model", "test_video"], how="anti")
-        _modal = pl.concat([_modal, _swap], how="diagonal_relaxed")
+    if not folds.is_empty():
+        folds = folds.filter(~pl.col("model").str.starts_with("rl_") | (pl.col("model") == RL_MODEL))
+        if not _modal.is_empty() and _modal.filter(
+            (pl.col("model") == RL_MODEL) & pl.col("standard_train_set") & pl.col("test_video").is_in(cv_videos)
+        )["test_video"].n_unique() == len(cv_videos):
+            folds = folds.filter(pl.col("model") != RL_MODEL)
     folds = pl.concat([
         _data.with_columns(source=pl.lit(_source))
         for _data, _source in ((folds, "fold run"), (_modal, "Modal"))
@@ -172,10 +173,10 @@ def _(cv_videos, folds, holdout, metrics):
         A model is `complete` when all {len(cv_videos)} folds have finished. The rows come from
         runs on the same folds:
 
-        - **Modal.** Uses the same seven test videos. The reinforcement-learning rows include Boosted
-          Fitted Q-Iteration, Neural Fitted Q-Iteration, PPO, DDPG and Decision Transformer variants.
-          Some live configurations were selected in earlier experiments using videos from this fold pool.
-          Their fold averages describe performance on that pool. The final test uses the separate holdout.
+        - **Modal.** Boosted Fitted Q-Iteration with turns features (`rl_fqi_turns`), trained with
+          reviewed hard negatives and standard settings. It was selected from the existing seven-fold
+          Boosted FQI results, where turns features scored 0.792 and pair-motion features scored 0.711.
+          The final test uses the separate holdout.
         - **fold run.** `evaluation/generalizability.py` as a Slurm array on PACE.
           `reviewed_negatives` is the setting `fold.json` records for each model (`unknown` when
           the record predates it). The current `xgboost_*` train CLIs add the reviewed negatives by

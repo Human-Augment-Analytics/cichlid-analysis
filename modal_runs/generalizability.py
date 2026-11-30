@@ -108,7 +108,7 @@ def run_batch(batch, stages, lanes):
 
 
 @app.local_entrypoint()
-def main(batch: str = '', models: str = '', phase: str = 'all', test: str = ''):
+def main(batch: str = '', models: str = 'rl_fqi_turns', phase: str = 'all', test: str = ''):
     from evaluation.generalizability import GENERALIZABILITY_DIR, LIVE_EXPERIMENTS, MODELS, split_videos
 
     batch = batch or datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
@@ -117,7 +117,7 @@ def main(batch: str = '', models: str = '', phase: str = 'all', test: str = ''):
         raise ValueError(f'Unknown phase {phase}')
     if test and (phase != 'folds' or test not in cv):
         raise ValueError('--test requires --phase folds and a cross-validation video')
-    selected = sorted(set(models.split(',')) if models else MODELS)
+    selected = sorted(set(models.split(',')))
     for name in selected:
         dependency = MODELS[name].get('uses')
         if dependency and dependency not in selected:
