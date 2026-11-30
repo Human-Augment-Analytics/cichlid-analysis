@@ -5,6 +5,8 @@
 set -euo pipefail
 cd ~/scratch/cichlid-dt-updates
 export PATH="$HOME/.local/bin:$PATH" UV_CACHE_DIR="$HOME/scratch/.uv-cache" UV_PYTHON_INSTALL_DIR="$HOME/scratch/.uv-python"
+# Pose tables of the 7 cross-validation videos, the same files the Modal runs used (pushed by push_and_submit.sh).
+export DATA_DIR="$HOME/scratch/cichlid-dt-updates-data"
 mkdir -p outputs/generalizability
 uv sync --frozen  # once, here: the array tasks share this .venv
 uv run --frozen python -m evaluation.generalizability --list
