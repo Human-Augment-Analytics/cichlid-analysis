@@ -1,0 +1,3 @@
+run,split,folds,f1@50,sd,frame_f1,precision,recall,pred_spans,gt_spans
+swap 30k (Modal),7 folds,7,0.749,0.078,0.857,0.907,0.824,501,568
+swap 30k (Modal),holdout 0028_vid,1,0.901,,0.89,0.976,0.818,79,83
