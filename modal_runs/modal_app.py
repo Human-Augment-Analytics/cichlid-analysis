@@ -40,7 +40,8 @@ image = (modal.Image.debian_slim(python_version='3.11')
          .add_local_file(str(HERE / 'bench_modal.py'), '/worker/bench_modal.py'))
 app = modal.App('cichlid-rl-dt', image=image)
 volume = modal.Volume.from_name('cichlid-rl-runs', create_if_missing=True)
-ENV = {'RL_DEVICE': 'cuda', 'BENCH_THREADS': '8', 'PYTHONUNBUFFERED': '1'}
+ENV = {'RL_DEVICE': 'cuda', 'BENCH_THREADS': '8', 'PYTHONUNBUFFERED': '1',
+       'BENCH_COMMIT': '66361ba71cc78a73707da06562dc358df6bedc52'}  # codex-loop worktree (branch augtune), uploaded as is
 
 
 def collect(folder):
@@ -96,10 +97,12 @@ def write(files, dest):
 
 
 @app.local_entrypoint()
-def main(what: str = 'all'):
+def main(what: str = 'all', runs: str = ''):
+    """``--runs hp06:1,hp01:2`` runs those proxy benches (spec name:seed) instead of the STAGE4 list."""
     handles = []
+    stage4 = [(r.split(':')[0], int(r.split(':')[1])) for r in runs.split(',') if r] or STAGE4
     if what in ('stage4', 'all'):
-        for name, seed in STAGE4:
+        for name, seed in stage4:
             spec = json.loads((AUGTUNE / 'specs' / f'{name}.json').read_text())
             handles.append(('bench', f'{name}_seed{seed}', bench.spawn(spec, seed)))
     if what in ('folds', 'all'):

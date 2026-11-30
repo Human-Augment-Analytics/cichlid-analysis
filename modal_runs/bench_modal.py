@@ -102,7 +102,7 @@ for index, held_out in enumerate(video_folds([v.name for v in videos]), 1):
         print(f'  {video.name}: F1@50 {result["f1@50"]:.3f}, frame-F1 {result["frame_f1"]:.3f}', flush=True)
 mean = {k: float(np.mean([r[k] for r in rows])) for k in ('f1@50', 'frame_f1', 'frame_precision', 'frame_recall')}
 causal = all(c['same'] for c in causality)
-commit = subprocess.run(['git', '-C', str(args.code), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+commit = os.environ.get('BENCH_COMMIT', 'unknown')  # the container has no git; modal_app.py passes the commit
 out = {'name': name, 'spec': spec, 'seed_offset': args.seed_offset, 'commit': commit, 'augment': augment,
        'config': {k: getattr(config, k) for k in config_keys}, 'mean': mean, 'videos': rows, 'causal': causal,
        'causality_checks': causality, 'minutes': round((time.time() - started) / 60, 1)}
