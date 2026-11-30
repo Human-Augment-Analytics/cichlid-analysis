@@ -30,9 +30,13 @@ with app.setup(hide_code=True):
     # Seven-fold runs kept outside FOLDS_DIR: the reduced turns feature sets (PACE job 7402059) and the
     # per-fold scores of the issue-19 comparison with and without reviewed negatives.
     TURNS_REDUCED_DIR = GENERALIZABILITY_DIR / "turns_reduced" / "folds"
+    # Left out of the report: their feature subsets were chosen by backward elimination on sampled segments
+    # of 0028_vid and 0031_vid, so the holdout video helped select them.
+    EXCLUDED_MODELS = ("xgboost_turns30", "xgboost_turns28")
     ISSUE19_SCORES = GENERALIZABILITY_DIR / "xgboost_hard_negative_comparison.csv"
     RL_MODEL = "rl_fqi_turns"
-    BASELINE_MODELS = sorted(name for name in MODELS if not name.startswith("rl_"))
+    BASELINE_MODELS = sorted(name for name in MODELS
+                             if not name.startswith("rl_") and name not in EXCLUDED_MODELS)
 
     METRICS = ("mof", "edit_score", "f1@10", "f1@25", "f1@50", "frame_precision", "frame_recall",
                "frame_f1", "frame_iou", "direction_f1", "direction_accuracy", "cycle_mae")
@@ -84,7 +88,7 @@ def _(cv_videos):
             "train_videos": ", ".join(_status.get("train_videos", [])) or "—",
             **{_name: ("✓" if (fold_dir(_video) / _entry.get("predictions", "")).is_file() else "…")
                if (_entry := _status["models"].get(_name)) else ""
-               for _name in MODELS if not _name.startswith("rl_") or _name == RL_MODEL},
+               for _name in [*BASELINE_MODELS, RL_MODEL]},
         })
     mo.vstack([
         mo.md("## Fold status\n\n✓ predictions written · … started, not finished · blank not run"),
@@ -108,6 +112,7 @@ def _(cv_videos, holdout):
             folds = folds.filter(pl.col("model") != RL_MODEL)
     _reduced = fold_results(TURNS_REDUCED_DIR)
     if not _reduced.is_empty():
+        _reduced = _reduced.filter(~pl.col("model").is_in(EXCLUDED_MODELS))
         folds = pl.concat([folds, _reduced], how="diagonal_relaxed") if not folds.is_empty() else _reduced
     folds = pl.concat([
         _data.with_columns(source=pl.lit(_source))
@@ -199,9 +204,8 @@ def _(cv_videos, folds, holdout, metrics):
           labels 0.5 s steps and outputs spans directly, so no threshold or minimum span length is
           applied after it. `rl_fqi_turns` uses the `turns` features of `lrcv_turns` and
           `xgboost_turns`; `rl_fqi_pairmotion` uses `pairmotion`.
-          The `with` rows of `xgboost_turns`, `xgboost_turns30` and `xgboost_turns28` are a separate
-          array of the same runner (PACE job 7402059, `turns_reduced/folds`). `turns30` keeps the 30
-          `turns` features that backward elimination kept; `turns28` drops two more of them.
+          The `with` row of `xgboost_turns` is a separate array of the same runner (PACE job 7402059,
+          `turns_reduced/folds`).
         - **issue-19 run.** `xgboost_pose_pair` and `xgboost_pairmotion` with reviewed negatives, from
           the matched with/without comparison of issue 19 (`xgboost_hard_negative_comparison.csv`).
           The same runner trained these folds; only their per-fold scores are kept.
