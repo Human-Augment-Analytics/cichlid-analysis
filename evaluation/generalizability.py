@@ -194,7 +194,11 @@ LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'] = ('dt', [
     *_LIVE_AUGMENT, *_SWAP_AUGMENT, '--window-steps', '24', '--bout-open-margin', '0.7', '--mirror-inference', '1',
     '--bout-length-loss-power', '1', '--context-steps', '192', '--near-steps', '360', '--gamma', '0.98305',
     '--step-reward', '0.333333', *_EARLY_STOP])
-STEP_ENV = {'rl_dt_turns_live_swap_es_step5': {'CIRCLING_RL_STEP': '5'}}
+# Early stopping on the validation loss kept the weights of update 500-2,500 and lost most bouts (7-fold F1@50 0.256
+# and 0.005), so the comparison is repeated without it: 10,000 updates on all 6 training videos, with the swap
+# setting's dropout and weight decay. Its 15-frame counterpart is rl_dt_turns_live_swap.
+LIVE_EXPERIMENTS['rl_dt_turns_live_swap_step5'] = ('dt', LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'][1][:-2])
+STEP_ENV = {name: {'CIRCLING_RL_STEP': '5'} for name in ('rl_dt_turns_live_swap_es_step5', 'rl_dt_turns_live_swap_step5')}
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
     _args = ['--features', 'pairturnslive', '--name', _name]
