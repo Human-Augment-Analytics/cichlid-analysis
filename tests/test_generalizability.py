@@ -50,6 +50,38 @@ class FoldStateTests(unittest.TestCase):
             with self.subTest(train=train), self.assertRaises(SystemExit):
                 gen.run_fold('a', ['a', 'b', 'c'], [], Path('.'), train_videos=train, holdout='h')
 
+    def test_final_uses_all_cv_videos_and_separate_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            final = Path(directory) / 'holdout'
+            with patch.object(gen, 'HOLDOUT_DIR', final):
+                status = gen.run_fold('h', ['b', 'a'], [], Path('.'), holdout='h', final=True)
+                self.assertEqual(status['train_videos'], ['a', 'b'])
+                self.assertTrue((final / 'h' / 'fold.json').is_file())
+                with self.assertRaises(SystemExit):
+                    gen.run_fold('h', ['a', 'b'], [], Path('.'), holdout='h')
+                with self.assertRaises(SystemExit):
+                    gen.run_fold('h', ['a', 'b'], [], Path('.'), ['a'], holdout='h', final=True)
+
+    def test_final_can_match_fold_without_reviewed_negatives(self):
+        name = 'xgboost_turns'
+        spec = gen.MODELS[name]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prediction = root / 'h' / 'predictions' / name / 'h.csv'
+
+            def run(command, env, log):
+                if command == spec['predict'][-1]:
+                    prediction.parent.mkdir(parents=True)
+                    prediction.touch()
+                return 0
+
+            with patch.object(gen, 'run', side_effect=run) as invoke:
+                status = gen.run_fold('h', ['a', 'b'], [name], root, holdout='h', folds_dir=root,
+                                      final=True, use_reviewed_negatives=False)
+            train = next(call.args[0] for call in invoke.call_args_list if call.args[0][1] == spec['train'][1])
+            self.assertEqual(train, [*spec['train'], '--no-annotated-hard-negatives'])
+            self.assertEqual(status['models'][name]['annotated_negatives'], False)
+
     def test_debug_training_sets_use_their_own_folder(self):
         self.assertEqual(gen.fold_dir('a'), gen.FOLDS_DIR / 'a')
         self.assertEqual(gen.fold_dir('a', ['b', 'c'], ['c', 'b']), gen.FOLDS_DIR / 'a')

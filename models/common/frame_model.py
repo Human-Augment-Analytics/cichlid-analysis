@@ -28,6 +28,13 @@ DESCRIPTIONS = {
                  'distance and orbit rate, turns and close fraction over centred 2/4/8 s windows, start/keep flags)',
     'pairturnsvmae': 'the 102 pose + pair frame features plus the rule-based detector\'s inputs and 32 VideoMAE '
                      'embedding PCs',
+    'pairturnslive': 'the pairturns features for live use: the rule-based windows (2/4/8 s) end at the frame instead '
+                     'of being centred, so each frame\'s features use only frames up to it',
+    'pairturns30': 'the 30 pairturns features kept by backward elimination '
+                   '(outputs/experiments/feature_elimination_turns): the 10 windowed rule-based inputs, '
+                   '14 pair distance/angle aggregates and 6 trailing pose means',
+    'pairturns28': 'the 28 pairturns features of the last elimination step that was not significantly worse '
+                   '(pairturns30 without bearing_2_rad_cos_mean and rel_heading_rad_sin_min)',
     'pairmotion': 'the 50 causal pose features plus 82 male/partner features: 33 body-length-normalized '
                   'distance, orientation, speed and cleaned angular-movement features, 12 statistics in each '
                   'gap-aware centered 0.5/1/2/4 s window, and pair_present',
@@ -36,7 +43,20 @@ DESCRIPTIONS = {
 }
 COMPONENTS = {'pair': (), 'pairemb': ('pairemb',), 'pairvmae': ('pairvmae',), 'pairturns': ('turns',),
               'pairturnsvmae': ('turns', 'pairvmae'), 'pairmotion': ('pairmotion',),
-              'pairmotionemb': ('pairmotion', 'pairemb'), 'pairmotionvmae': ('pairmotion', 'pairvmae')}
+              'pairmotionemb': ('pairmotion', 'pairemb'), 'pairmotionvmae': ('pairmotion', 'pairvmae'),
+              'pairturns30': ('turns',), 'pairturns28': ('turns',), 'pairturnslive': ('turnslive',)}
+# Column subsets of a larger feature set (backward elimination on xgboost_turns, mean |SHAP| order,
+# 5 seeds, paired one-sided t-test on held-back training segments; see
+# outputs/experiments/feature_elimination_turns). The features are built as for pairturns and then selected.
+_TURNS28 = ['track_count_trailing30', 'Nose_max_trailing30', 'RightEye_mean_trailing30', 'Spine2_mean_trailing30',
+            'Spine2_max_trailing30', 'bend_max_trailing30', 'centroid_distance_px_min', 'dist_nose1_nose2_px_min',
+            'dist_nose2_tailtip1_px_min', 'dist_nose1_spine4of2_px_min', 'orbital_rad_cos_mean',
+            'orbital_rad_cos_max', 'rel_heading_rad_cos_min', 'bearing_1_rad_sin_min', 'bearing_1_rad_cos_max',
+            'bearing_2_rad_sin_mean', 'bearing_2_rad_cos_min', 'bearing_2_rad_cos_max', 'rule_closest_dist_px',
+            'rule_orbit_rate', 'rule_turns_2s', 'rule_close_frac_2s', 'rule_turns_4s', 'rule_close_frac_4s',
+            'rule_turns_8s', 'rule_close_frac_8s', 'rule_start', 'rule_keep']
+SUBSETS = {'pairturns28': _TURNS28,
+           'pairturns30': _TURNS28 + ['rel_heading_rad_sin_min', 'bearing_2_rad_cos_mean']}
 BASE_PAIR_COLUMNS = ['pair_count'] + [
     f'{signal}_{stat}'
     for signal in [*PAIR_DISTANCES, *PAIR_RATES,
@@ -103,6 +123,7 @@ def extra_tables(workdir, video, feature, meta, frame_count):
     from models.common.pair_motion import pair_motion_table
 
     return [turn_table(video, frame_count) if part == 'turns'
+            else turn_table(video, frame_count, causal=True) if part == 'turnslive'
             else pair_motion_table(workdir, video, meta, frame_count) if part == 'pairmotion'
             else embedding_table(workdir, video, part, meta, frame_count) for part in COMPONENTS[feature]]
 
@@ -234,6 +255,11 @@ def train_frame_model(name, feature, fit, title, model_label, details, annotatio
             'circling', frame_labels(table['FrameNum'].to_numpy(), spans[video]))))
     table = pl.concat(tables)
     columns = [c for c in table.columns if c not in ('video', 'FrameNum', 'segment', 'split', 'circling')]
+    if feature in SUBSETS:
+        missing = sorted(set(SUBSETS[feature]) - set(columns))
+        if missing:
+            raise ValueError(f'{feature}: columns not in the built features: {missing}')
+        columns = [c for c in columns if c in SUBSETS[feature]]
     train, test = table.filter(pl.col('split') == 'train'), table.filter(pl.col('split') == 'test')
     print(f'Fitting {train.height:,} train frames ({len(columns)} features); '
           f'evaluating {test.height:,} test frames', flush=True)

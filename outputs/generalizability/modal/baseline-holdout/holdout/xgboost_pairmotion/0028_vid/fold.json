@@ -1,0 +1,25 @@
+{
+  "test_video": "0028_vid",
+  "train_videos": [
+    "0007_vid",
+    "0031_vid",
+    "0037_vid",
+    "vid3-v13_d13",
+    "vid5-v07_d05",
+    "vid6-v18_d18",
+    "vid7-v02_d00"
+  ],
+  "seed": 42,
+  "models": {
+    "xgboost_pairmotion": {
+      "annotated_negatives": true,
+      "train_seconds": 412.5,
+      "predict_seconds": 15.2,
+      "predictions": "predictions/xgboost_pairmotion/0028_vid.csv"
+    }
+  },
+  "prepared": [
+    "pair",
+    "pairmotion"
+  ]
+}

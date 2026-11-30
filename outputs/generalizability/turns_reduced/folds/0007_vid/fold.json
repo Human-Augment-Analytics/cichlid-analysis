@@ -1,0 +1,35 @@
+{
+  "test_video": "0007_vid",
+  "train_videos": [
+    "0031_vid",
+    "0037_vid",
+    "vid3-v13_d13",
+    "vid5-v07_d05",
+    "vid6-v18_d18",
+    "vid7-v02_d00"
+  ],
+  "seed": 42,
+  "models": {
+    "xgboost_turns": {
+      "annotated_negatives": true,
+      "train_seconds": 250.8,
+      "predict_seconds": 17.4,
+      "predictions": "predictions/xgboost_turns/0007_vid.csv"
+    },
+    "xgboost_turns30": {
+      "annotated_negatives": true,
+      "train_seconds": 145.8,
+      "predict_seconds": 7.5,
+      "predictions": "predictions/xgboost_turns30/0007_vid.csv"
+    },
+    "xgboost_turns28": {
+      "annotated_negatives": true,
+      "train_seconds": 141.3,
+      "predict_seconds": 7.9,
+      "predictions": "predictions/xgboost_turns28/0007_vid.csv"
+    }
+  },
+  "prepared": [
+    "pair"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "test_video": "vid5-v07_d05",
+  "train_videos": [
+    "0007_vid",
+    "0031_vid",
+    "0037_vid",
+    "vid3-v13_d13",
+    "vid6-v18_d18",
+    "vid7-v02_d00"
+  ],
+  "seed": 42,
+  "models": {
+    "rl_fqi_turns": {
+      "annotated_negatives": true,
+      "train_seconds": 522.8,
+      "predict_seconds": 15.4,
+      "predictions": "predictions/rl_fqi_turns/vid5-v07_d05.csv"
+    }
+  },
+  "prepared": [
+    "pair"
+  ]
+}
