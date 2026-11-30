@@ -89,6 +89,8 @@ def _(cv_videos):
 def _(cv_videos, holdout):
     folds = fold_results()
     _modal = fold_results(MODAL_DIR / MODAL_BATCH / "folds", nested=True)
+    if not _modal.is_empty():
+        _modal = _modal.unique(subset=["model", "test_video"], maintain_order=True)
     _swap = fold_results(GENERALIZABILITY_DIR / "modal_swap" / "folds")
     if not _swap.is_empty():
         _swap = _swap.filter(pl.col("model") == "rl_dt_turns_live_swap")
@@ -258,6 +260,8 @@ def _(combined, results):
 @app.cell(hide_code=True)
 def _(combined, holdout):
     _modal = fold_results(MODAL_DIR / MODAL_BATCH / "holdout", final=True, nested=True)
+    if not _modal.is_empty():
+        _modal = _modal.unique(subset=["model", "test_video"], maintain_order=True)
     _local = fold_results(HOLDOUT_DIR, final=True)
     _parts = [
         _rows.with_columns(source=pl.lit(_source))

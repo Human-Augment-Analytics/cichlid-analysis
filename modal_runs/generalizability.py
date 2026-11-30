@@ -4,6 +4,7 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import modal
 
@@ -36,7 +37,7 @@ def collect(folder):
     return {str(path.relative_to(folder)): path.read_bytes() for path in files if path.is_file()}
 
 
-def run_models(video, names, final, batch, lane):
+def run_models(video, names, final, batch, lane, work):
     import sys
     sys.path.insert(0, '/code')
     os.environ.update(OMP_NUM_THREADS='8', OPENBLAS_NUM_THREADS='8', MKL_NUM_THREADS='8',
@@ -45,7 +46,6 @@ def run_models(video, names, final, batch, lane):
 
     holdout, cv = split_videos()
     phase = 'holdout' if final else 'folds'
-    work = Path('/tmp/evaluation')
     folder = work / video
     dest = Path('/artifacts/generalizability') / batch / phase / lane / video
     errors = {}
@@ -72,13 +72,15 @@ def run_models(video, names, final, batch, lane):
 
 @app.function(**resources)
 def cpu_models(video, names, final, batch, lane):
-    return run_models(video, names, final, batch, lane)
+    with TemporaryDirectory(prefix='cichlid-evaluation-') as work:
+        return run_models(video, names, final, batch, lane, Path(work))
 
 
 @app.function(gpu='L40S', **resources)
 def gpu_models(video, names, final, batch, lane):
     os.environ['RL_DEVICE'] = 'cuda'
-    return run_models(video, names, final, batch, lane)
+    with TemporaryDirectory(prefix='cichlid-evaluation-') as work:
+        return run_models(video, names, final, batch, lane, Path(work))
 
 
 @app.function(timeout=20 * 3600)
@@ -127,7 +129,7 @@ def main(batch: str = '', models: str = '', phase: str = 'all', test: str = ''):
             lane = name.split('_')[1] if name.startswith('rl_') else 'actionformer'
         else:
             lane = 'fqi' if name.startswith('rl_fqi_') else 'frame'
-        if name in LIVE_EXPERIMENTS:
+        if name in LIVE_EXPERIMENTS or name == 'rl_dt_turns_live_swap':
             lane = name
         lanes.setdefault(lane, (use_gpu, []))[1].append(name)
     stages = [(stage, videos) for stage, videos in (('folds', [test] if test else cv), ('holdout', [holdout]))
