@@ -288,7 +288,7 @@ def run(args, env, log):
     return time.time() - started
 
 
-def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None, final=False):
+def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None, final=False, use_reviewed_negatives=True):
     """Train every model on the fold's training videos and predict its test video."""
     from models.common.config import write_finalized_spans
 
@@ -343,11 +343,15 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
         entry = status['models'][name] = {'annotated_negatives': annotated_negatives}
         save()
         if spec['train'] is None:  # decodes another model's fold model ('uses')
-            if not (status['models'].get(spec['uses']) or {}).get('predictions'):
-                raise RuntimeError(f'{name} needs {spec["uses"]} trained in this fold first; list it before {name}')
+            dependency = status['models'].get(spec['uses'], {})
+            if not dependency.get('predictions') or dependency.get('annotated_negatives') != annotated_negatives:
+                raise RuntimeError(f'{name} requires {spec["uses"]} fitted with the same reviewed-negatives setting')
             entry['train_seconds'], entry['decodes'] = 0.0, spec['uses']
         else:
-            entry['train_seconds'] = round(run(spec['train'], train_env, log), 1)
+            command = spec['train']
+            if spec.get('annotated_negatives') and not annotated_negatives:
+                command = [*command, '--no-annotated-hard-negatives']
+            entry['train_seconds'] = round(run(command, train_env, log), 1)
         save()
         entry['predict_seconds'] = round(sum(run(step, test_env, log) for step in spec['predict']), 1)
         if not (folder / predictions).is_file():
@@ -392,6 +396,46 @@ def fold_results(folds_dir=FOLDS_DIR, *, final=False, nested=False):
                          'wall_seconds': (entry.get('train_seconds') or 0) + (entry.get('predict_seconds') or 0),
                          **results.filter(pl.col('video_id') == video).drop('video_id').row(0, named=True)})
     return pl.DataFrame(rows) if rows else pl.DataFrame()
+
+
+# Final holdout runs, in priority order; the batch names match generalizability_report.py.
+MODAL_HOLDOUT_BATCHES = (
+    os.environ.get('CIRCLING_MODAL_BATCH', 'boosted-fqi-turns'),
+    os.environ.get('CIRCLING_BASELINE_MODAL_BATCH', 'baseline-holdout'),
+    'baseline-holdout-without-negatives',
+)
+
+
+def holdout_prediction_files():
+    """{model: (prediction CSV, source, reviewed negatives)} of the final runs on the seeded holdout.
+
+    A run counts only when its fold.json tests on the holdout after training on every cross-validation
+    video. Sources in priority order: the Modal batches, local `--final` runs, then the rule-based
+    detector (no training step). The first run of a model and reviewed-negatives setting is used. When a
+    model ran with and without reviewed negatives, the run without them is named `<model>_without_negatives`.
+    """
+    holdout, cv_videos = split_videos()
+    runs = [(path, 'Modal') for batch in MODAL_HOLDOUT_BATCHES
+            for path in sorted((GENERALIZABILITY_DIR / 'modal' / batch / 'holdout').glob('*/*/fold.json'))]
+    runs += [(path, 'local') for path in sorted(Path(HOLDOUT_DIR).glob('*/fold.json'))]
+    found = {}
+    for status_path, source in runs:
+        status = json.loads(status_path.read_text())
+        if status['test_video'] != holdout or sorted(status['train_videos']) != sorted(cv_videos):
+            continue
+        for name, entry in status['models'].items():
+            path = status_path.parent / entry.get('predictions', '')
+            if 'predictions' in entry and path.is_file():
+                found.setdefault((name, reviewed_negatives(entry)), (path, source))
+    rule = GENERALIZABILITY_DIR / 'rule_based' / 'predictions' / f'{holdout}.csv'
+    if rule.is_file():
+        found.setdefault(('rule_based', 'n/a'), (rule, 'rule-based'))
+    names = [name for name, _ in found]
+    return {
+        (name if names.count(name) == 1 or setting == 'with' else f'{name}_{setting}_negatives'):
+            (path, source, setting)
+        for (name, setting), (path, source) in found.items()
+    }
 
 
 def main():

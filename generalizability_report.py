@@ -26,6 +26,7 @@ with app.setup(hide_code=True):
     MODAL_DIR = GENERALIZABILITY_DIR / "modal"
     MODAL_BATCH = os.environ.get("CIRCLING_MODAL_BATCH", "boosted-fqi-turns")
     BASELINE_MODAL_BATCH = os.environ.get("CIRCLING_BASELINE_MODAL_BATCH", "baseline-holdout")
+    MATCHED_BASELINE_BATCH = "baseline-holdout-without-negatives"
     RL_MODEL = "rl_fqi_turns"
     BASELINE_MODELS = sorted(name for name in MODELS if not name.startswith("rl_"))
 
@@ -267,10 +268,13 @@ def _(combined, holdout):
     if not _modal.is_empty():
         _modal = _modal.filter(pl.col("model") == RL_MODEL).unique(
             subset=["model", "test_video"], maintain_order=True)
-    _baselines = fold_results(MODAL_DIR / BASELINE_MODAL_BATCH / "holdout", final=True, nested=True)
+    _baselines = pl.concat([
+        fold_results(MODAL_DIR / _batch / "holdout", final=True, nested=True)
+        for _batch in (BASELINE_MODAL_BATCH, MATCHED_BASELINE_BATCH)
+    ], how="diagonal_relaxed")
     if not _baselines.is_empty():
         _baselines = _baselines.filter(pl.col("model").is_in(BASELINE_MODELS)).unique(
-            subset=["model", "test_video"], maintain_order=True)
+            subset=["model", "test_video", "reviewed_negatives"], maintain_order=True)
     _local = fold_results(HOLDOUT_DIR, final=True)
     if not _local.is_empty():
         _local = _local.filter(pl.col("model").is_in([RL_MODEL, *BASELINE_MODELS]))
@@ -287,11 +291,24 @@ def _(combined, holdout):
     if not _historical.is_empty():
         _parts.append(_historical)
     _columns = ["model", "source", "train_videos", "reviewed_negatives", "f1@50", "frame_f1"]
-    if _parts:
-        _scores = pl.concat(_parts, how="diagonal_relaxed").sort("f1@50", descending=True)
-        _table = mo.ui.table(_scores.select(_columns), selection=None, pagination=False)
-    else:
-        _table = mo.md("The final holdout results are pending.")
+    _scores = pl.concat(_parts, how="diagonal_relaxed").sort("f1@50", descending=True) if _parts else pl.DataFrame()
+    _table = (mo.ui.table(_scores.select(_columns), selection=None, pagination=False)
+              if not _scores.is_empty() else mo.md("The final holdout results are pending."))
+
+    _keys = ["model", "source", "reviewed_negatives"]
+    _registered = {"fold run": "registered", "Modal": "registered", "local": "registered"}
+    _normalize_source = pl.col("source").replace(_registered)
+    _expected = combined.select(_keys).with_columns(_normalize_source).unique()
+    _missing = _expected
+    if not _scores.is_empty():
+        _available = _scores.filter(pl.col("f1@50").is_finite()).select(_keys)
+        _missing = _expected.join(_available.with_columns(_normalize_source), on=_keys, how="anti")
+    _coverage = (f"**{_expected.height - _missing.height} of {_expected.height}** configurations from the "
+                 "seven-fold table have a final holdout score with the same reviewed-negatives setting.")
+    if not _missing.is_empty():
+        _coverage += " Missing " + ", ".join(
+            f"`{_model}` ({_source}, {_setting})" for _model, _source, _setting
+            in _missing.sort(_keys).iter_rows()) + "."
     _fqi_cv = combined.filter((pl.col("model") == RL_MODEL) & pl.col("complete")).head(1)
     _fqi_summary = "Boosted FQI holdout results are pending."
     if not _modal.is_empty():
@@ -300,7 +317,7 @@ def _(combined, holdout):
         if not _fqi_cv.is_empty():
             _fqi_summary += (f" Its seven development folds averaged **{_fqi_cv['f1@50'][0]:.3f} F1@50** "
                              f"with SD **{_fqi_cv['f1@50_std'][0]:.3f}**.")
-    _done = _baselines["model"].to_list() if not _baselines.is_empty() else []
+    _done = _baselines["model"].unique().to_list() if not _baselines.is_empty() else []
     _pending = sorted(set(BASELINE_MODELS) - set(_done))
     _status = f"Modal holdout results are available for **{len(_done)} of {len(BASELINE_MODELS)}** registered baselines."
     if _pending:
@@ -309,7 +326,7 @@ def _(combined, holdout):
         mo.md(f"## Final holdout performance on `{holdout}`\n\n"
               "Trainable models fit all seven cross-validation videos before predicting the holdout. "
               "The rule-based baseline has no training step.\n\n"
-              f"{_fqi_summary}\n\n{_status}"),
+              f"{_fqi_summary}\n\n{_status}\n\n{_coverage}"),
         _table,
     ])
     return
