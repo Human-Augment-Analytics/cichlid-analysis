@@ -211,7 +211,7 @@ def run(args, env, log):
     return time.time() - started
 
 
-def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None, final=False):
+def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None, final=False, use_reviewed_negatives=True):
     """Train every model on the fold's training videos and predict its test video."""
     from models.common.config import write_finalized_spans
 
@@ -262,14 +262,19 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
         # model unfinished instead of reporting the previous run's predictions.
         predictions = Path('predictions') / name / f'{test_video}.csv'
         (folder / predictions).unlink(missing_ok=True)
-        entry = status['models'][name] = {'annotated_negatives': bool(spec.get('annotated_negatives'))}
+        annotated_negatives = bool(spec.get('annotated_negatives')) and use_reviewed_negatives
+        entry = status['models'][name] = {'annotated_negatives': annotated_negatives}
         save()
         if spec['train'] is None:  # decodes another model's fold model ('uses')
-            if not (status['models'].get(spec['uses']) or {}).get('predictions'):
-                raise RuntimeError(f'{name} needs {spec["uses"]} trained in this fold first; list it before {name}')
+            dependency = status['models'].get(spec['uses'], {})
+            if not dependency.get('predictions') or dependency.get('annotated_negatives') != annotated_negatives:
+                raise RuntimeError(f'{name} requires {spec["uses"]} fitted with the same reviewed-negatives setting')
             entry['train_seconds'], entry['decodes'] = 0.0, spec['uses']
         else:
-            entry['train_seconds'] = round(run(spec['train'], train_env, log), 1)
+            command = spec['train']
+            if spec.get('annotated_negatives') and not annotated_negatives:
+                command = [*command, '--no-annotated-hard-negatives']
+            entry['train_seconds'] = round(run(command, train_env, log), 1)
         save()
         entry['predict_seconds'] = round(sum(run(step, test_env, log) for step in spec['predict']), 1)
         if not (folder / predictions).is_file():

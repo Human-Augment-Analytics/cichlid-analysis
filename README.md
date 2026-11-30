@@ -44,6 +44,9 @@ uv run --with modal==1.6.4 modal run --detach modal_runs/generalizability.py --b
 BASELINES=$(uv run python -c 'from evaluation.generalizability import MODELS; print(",".join(name for name in MODELS if not name.startswith("rl_")))')
 uv run --with modal==1.6.4 modal run --detach modal_runs/generalizability.py \
   --batch baseline-holdout --phase holdout --models "$BASELINES"
+uv run --with modal==1.6.4 modal run --detach modal_runs/generalizability.py \
+  --batch baseline-holdout-without-negatives --phase holdout --without-reviewed-negatives \
+  --models xgboost_pairmotion,xgboost_pose_pair,xgboost_turns
 ```
 
 ## Repository layout
