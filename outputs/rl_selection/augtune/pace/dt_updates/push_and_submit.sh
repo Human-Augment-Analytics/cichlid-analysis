@@ -13,5 +13,5 @@ rsync -a --checksum --files-from="$here/push_files.txt" ./ gatech:scratch/cichli
 data=/Users/ding/omscs-rs/cichlid-analysis/outputs/generalizability/data
 (cd "$data" && ls 0007_vid* 0031_vid*.parquet 0037_vid* vid3-v13_d13* vid5-v07_d05* vid6-v18_d18* vid7-v02_d00* \
     | grep -E '\.parquet(\.json)?$') > "$here/data_files.txt"
-rsync -a --files-from="$here/data_files.txt" "$data/" gatech:scratch/cichlid-dt-updates-data/
+rsync -a --copy-links --files-from="$here/data_files.txt" "$data/" gatech:scratch/cichlid-dt-updates-data/  # --copy-links: some local pose tables are links
 ssh gatech 'bash -s' < "$here/remote_submit.sh"
