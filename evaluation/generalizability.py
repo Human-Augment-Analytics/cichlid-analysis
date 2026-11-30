@@ -170,6 +170,9 @@ LIVE_EXPERIMENTS = {
                                      '--augment-speed', '0.25', '--augment-dropout', '0.05', '--augment-noise', '0.1',
                                      *_LIVE_DT]),
 }
+# The same with 3 times the updates (the cosine schedule stretches with them), to look for double descent.
+LIVE_EXPERIMENTS['rl_dt_turns_live_combo_30k'] = ('dt', [*LIVE_EXPERIMENTS['rl_dt_turns_live_combo'][1],
+                                                         '--updates', '30000'])
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
     _args = ['--features', 'pairturnslive', '--name', _name]

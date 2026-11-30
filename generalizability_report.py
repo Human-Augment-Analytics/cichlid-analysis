@@ -356,59 +356,5 @@ def _(combined, holdout):
     return
 
 
-@app.cell(hide_code=True)
-def _(holdout):
-    _curves = []
-    for _phase in ("folds", "holdout"):
-        for _path in sorted((MODAL_DIR / DT_MODAL_BATCH / _phase).glob(f"*/*/{DT_MODEL}/training_curve.csv")):
-            _curves.append((_path.parents[1].name, pl.read_csv(_path)))
-    mo.stop(not _curves, mo.md("## Live Decision Transformer training curves\n\nNo training curves yet."))
-    _curves.sort(key=lambda _item: (_item[0] == holdout, _item[0]))
-    _columns = 4
-    _rows = -(-len(_curves) // _columns)
-    _figure = Figure(figsize=(3.2 * _columns, 2.5 * _rows + 0.6), layout="constrained")
-    _axes = _figure.subplots(_rows, _columns, sharex=True, sharey=True, squeeze=False).ravel()
-    _series = (("train_eval_loss", "training videos", "#257de0"), ("heldout_loss", "held-out test video", "#f47230"))
-    for _axis, (_video, _curve) in zip(_axes, _curves):
-        for _key, _label, _color in _series:
-            _axis.plot(_curve["update"], _curve[_key], color=_color, linewidth=2, label=_label)
-        _axis.set_title(f"{_video} (final holdout)" if _video == holdout else f"fold: {_video}", loc="left",
-                        fontsize=9)
-        _axis.grid(color="#e5e7eb", linewidth=0.8)
-        _axis.spines[["top", "right"]].set_visible(False)
-        _axis.tick_params(labelsize=8)
-    for _axis in _axes[len(_curves):]:
-        _axis.set_visible(False)
-    _figure.supxlabel("training update", fontsize=9)
-    _figure.supylabel("weighted cross-entropy", fontsize=9)
-    _figure.legend(handles=_axes[0].get_lines(), loc="outside lower center", ncols=2, frameon=False, fontsize=9)
-    _buffer = BytesIO()
-    _figure.savefig(_buffer, format="png", dpi=150)
-    _summary = pl.DataFrame([
-        {"test_video": _video, "train_loss_start": _curve["train_eval_loss"][0],
-         "train_loss_end": _curve["train_eval_loss"][-1], "heldout_loss_start": _curve["heldout_loss"][0],
-         "heldout_loss_min": _curve["heldout_loss"].min(),
-         "update_at_min": _curve["update"][_curve["heldout_loss"].arg_min()],
-         "heldout_loss_end": _curve["heldout_loss"][-1]}
-        for _video, _curve in _curves
-    ])
-    mo.vstack([
-        mo.md(f"""
-        ## Live Decision Transformer training curves
-
-        `{DT_MODEL}`, one panel for each run. Every 250 updates, the model scored the same fixed windows
-        in evaluation mode (no dropout): 512 windows from the training videos (with their augmented
-        copies) and 512 windows from the run's test video. The windows were drawn the same way as the
-        training windows. The loss is the training loss, the weighted cross-entropy of the labels. The
-        test-video loss was only recorded. It did not stop training or choose a model, and the check
-        windows did not change the training draws.
-        """),
-        mo.image(_buffer.getvalue(), width="90%",
-                 alt="Training and held-out loss against training update for each fold and the final holdout"),
-        mo.ui.table(_summary, selection=None, pagination=False),
-    ])
-    return
-
-
 if __name__ == "__main__":
     app.run()
