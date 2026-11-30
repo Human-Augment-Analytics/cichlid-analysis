@@ -41,6 +41,47 @@ def curves(folds_root, model):
     return out
 
 
+def loss_figure(runs, cv, out):
+    """loss_vs_updates.png: training loss (top, log scale) and held-out F1@50 (bottom) against update.
+
+    Training loss is the running mean of the batch loss over each 250 updates (dropout on). Thin lines: single folds
+    (only when one run is plotted); thick lines: the mean over the folds.
+    """
+    figure = Figure(figsize=(11, 7.5), layout='constrained')
+    loss_axis, f1_axis = figure.subplots(2, 1, sharex=True, height_ratios=(3, 2))
+    for index, (label, root, model) in enumerate(runs):
+        color = COLORS[index % len(COLORS)]
+        rows = []
+        for path in sorted((ROOT / root).rglob(f'{model}/training_curve.csv')):
+            video = path.parents[1].name
+            if video not in cv:
+                continue
+            curve = pl.read_csv(path).filter(pl.col('update') > 0).with_columns(test_video=pl.lit(video))
+            rows.append(curve)
+            if len(runs) == 1:
+                loss_axis.plot(curve['update'], curve['loss'], color=color, linewidth=1, alpha=0.25)
+        if not rows:
+            continue
+        table = pl.concat(rows, how='diagonal_relaxed')
+        mean = table.group_by('update').agg(pl.col('loss', 'heldout_f1@50').mean(), pl.len().alias('n')).sort('update')
+        mean = mean.filter(pl.col('n') == len(cv))
+        loss_axis.plot(mean['update'], mean['loss'], color=color, linewidth=2.5, label=f'{label}: mean of {len(rows)} folds')
+        scores = mean.filter(pl.col('heldout_f1@50').is_not_null())
+        f1_axis.plot(scores['update'], scores['heldout_f1@50'], color=color, linewidth=2.5, marker='o', markersize=5,
+                     label=label)
+    loss_axis.set(yscale='log', ylabel='training loss (weighted cross-entropy, log scale)',
+                  title='Training loss and held-out F1@50 against update (thin lines: single folds)')
+    loss_axis.title.set_fontsize(10)
+    for (name, value), style in zip(REFERENCES.items(), ('--', ':')):
+        f1_axis.axhline(value, color='#374151', linestyle=style, linewidth=1.2, label=f'{name} ({value})')
+    f1_axis.set(xlabel='training update', ylabel='held-out F1@50\n(mean of the 7 folds)', ylim=(0.4, 0.9))
+    for axis in (loss_axis, f1_axis):
+        axis.grid(color='#e5e7eb', linewidth=0.8)
+        axis.spines[['top', 'right']].set_visible(False)
+        axis.legend(frameon=False, fontsize=8, loc='upper right' if axis is loss_axis else 'lower right')
+    figure.savefig(out / 'loss_vs_updates.png', dpi=140)
+
+
 def final_scores(folds_root, model, final=False):
     # fold_results reads <folder>/<test video>/fold.json, so pass each fold folder's parent once.
     parents = sorted({path.parent.parent for path in folds_root.rglob('fold.json')})
@@ -99,6 +140,7 @@ def main():
     axis.legend(frameon=False, fontsize=8, loc='lower right')
     args.out.mkdir(parents=True, exist_ok=True)
     figure.savefig(args.out / 'f1_vs_updates.png', dpi=140)
+    loss_figure([parse(spec) for spec in args.run], cv, args.out)
 
     if points:
         table = pl.concat(points, how='diagonal_relaxed')
