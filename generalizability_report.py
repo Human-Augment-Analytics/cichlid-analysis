@@ -227,10 +227,6 @@ def _(cv_videos, folds, holdout, metrics):
           blocks in each training video (300-frame buffer), then a centered 30-frame majority vote
           is applied. `with`: the reviewed-negative frames are already rows; they get weight 2.
 
-        The `with` setting is not the same in every run that has it (fold run and plain xgboost add
-        unsampled reviewed-negative frames as training rows; shared features reweights rows it already
-        has), so compare `with` and `without` only inside one source.
-
         **`{holdout}` columns** are the final test: one model trained on all {len(cv_videos)} fold
         videos. The final Modal scores appear below the fold chart.
         """),
