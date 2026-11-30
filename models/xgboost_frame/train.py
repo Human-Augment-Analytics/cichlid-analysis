@@ -8,6 +8,7 @@ from models.common.frame_model import train_frame_model
 
 NAMES = {'pair': 'xgboost_pose_pair', 'pairemb': 'xgboost_dinov2', 'pairvmae': 'xgboost_videomae',
          'pairturns': 'xgboost_turns', 'pairturnsvmae': 'xgboost_turns_videomae',
+         'pairturns30': 'xgboost_turns30', 'pairturns28': 'xgboost_turns28', 'pairturnslive': 'xgboost_turns_live',
          'pairmotion': 'xgboost_pairmotion', 'pairmotionemb': 'xgboost_pairmotion_dinov2',
          'pairmotionvmae': 'xgboost_pairmotion_videomae'}
 PARAMS = dict(n_estimators=1500, max_depth=4, learning_rate=0.03, min_child_weight=5,

@@ -1,0 +1,21 @@
+{
+  "test_video": "0028_vid",
+  "train_videos": [
+    "0007_vid",
+    "0031_vid",
+    "0037_vid",
+    "vid3-v13_d13",
+    "vid5-v07_d05",
+    "vid6-v18_d18",
+    "vid7-v02_d00"
+  ],
+  "seed": 42,
+  "models": {
+    "xgboost": {
+      "annotated_negatives": true,
+      "train_seconds": 115.6,
+      "predict_seconds": 8.4,
+      "predictions": "predictions/xgboost/0028_vid.csv"
+    }
+  }
+}

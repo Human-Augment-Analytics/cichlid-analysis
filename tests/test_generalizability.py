@@ -50,6 +50,18 @@ class FoldStateTests(unittest.TestCase):
             with self.subTest(train=train), self.assertRaises(SystemExit):
                 gen.run_fold('a', ['a', 'b', 'c'], [], Path('.'), train_videos=train, holdout='h')
 
+    def test_final_uses_all_cv_videos_and_separate_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            final = Path(directory) / 'holdout'
+            with patch.object(gen, 'HOLDOUT_DIR', final):
+                status = gen.run_fold('h', ['b', 'a'], [], Path('.'), holdout='h', final=True)
+                self.assertEqual(status['train_videos'], ['a', 'b'])
+                self.assertTrue((final / 'h' / 'fold.json').is_file())
+                with self.assertRaises(SystemExit):
+                    gen.run_fold('h', ['a', 'b'], [], Path('.'), holdout='h')
+                with self.assertRaises(SystemExit):
+                    gen.run_fold('h', ['a', 'b'], [], Path('.'), ['a'], holdout='h', final=True)
+
     def test_debug_training_sets_use_their_own_folder(self):
         self.assertEqual(gen.fold_dir('a'), gen.FOLDS_DIR / 'a')
         self.assertEqual(gen.fold_dir('a', ['b', 'c'], ['c', 'b']), gen.FOLDS_DIR / 'a')

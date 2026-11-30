@@ -38,7 +38,8 @@ def closest_pair(video, frame_count, data_dir=DATA_DIR):
     return pairs, floor_known
 
 
-def turn_features(video, frame_count, data_dir=DATA_DIR):
+def turn_features(video, frame_count, data_dir=DATA_DIR, causal=False):
+    """Rule-based inputs per frame. ``causal``: the 2/4/8 s windows end at the frame (live use) instead of being centred."""
     pairs, floor_known = closest_pair(video, frame_count, data_dir)
     distance = pairs.centroid_distance_px.to_numpy(float)
     rate = pairs.d_orbital_rad_s.where(pairs.d_orbital_rad_s.abs() <= MAX_RATE).fillna(0).to_numpy(float)
@@ -47,9 +48,9 @@ def turn_features(video, frame_count, data_dir=DATA_DIR):
                'rule_orbit_rate': rate, 'rule_close': close.astype(float)}
     for seconds in WINDOWS:
         window = int(seconds * FPS)
-        turns = (pd.Series(rate * close / FPS).rolling(window, center=True, min_periods=window // 2).sum().abs()
+        turns = (pd.Series(rate * close / FPS).rolling(window, center=not causal, min_periods=window // 2).sum().abs()
                  .to_numpy() / (2 * np.pi))
-        fraction = (pd.Series(close.astype(float)).rolling(window, center=True, min_periods=window // 2).mean()
+        fraction = (pd.Series(close.astype(float)).rolling(window, center=not causal, min_periods=window // 2).mean()
                     .to_numpy())
         columns[f'rule_turns_{seconds}s'] = turns
         columns[f'rule_close_frac_{seconds}s'] = fraction
@@ -61,17 +62,17 @@ def turn_features(video, frame_count, data_dir=DATA_DIR):
     return pl.DataFrame(columns).with_columns(pl.exclude('FrameNum').cast(pl.Float32))
 
 
-def turn_table(video, frame_count, data_dir=DATA_DIR):
+def turn_table(video, frame_count, data_dir=DATA_DIR, causal=False):
     data_dir = Path(data_dir)
     inputs = [data_dir / f'{video}.parquet', data_dir / f'{video}_pairs.parquet']
     signature = {'frames': frame_count, 'version': VERSION, 'close_px': CLOSE_PX, 'windows': list(WINDOWS),
-                 'inputs': {p.name: p.stat().st_size for p in inputs}}
-    path = FEATURE_DIR / f'{video}_turns.parquet'
+                 'inputs': {p.name: p.stat().st_size for p in inputs}, **({'causal': True} if causal else {})}
+    path = FEATURE_DIR / f'{video}_turns{"live" if causal else ""}.parquet'
     info = path.with_suffix('.json')
     if path.exists() and info.exists() and json.loads(info.read_text()) == signature:
         return pl.read_parquet(path)
-    print(f'Building rule-based turn features: {video}', flush=True)
-    table = turn_features(video, frame_count, data_dir)
+    print(f'Building rule-based turn features: {video}{" (causal windows)" if causal else ""}', flush=True)
+    table = turn_features(video, frame_count, data_dir, causal)
     FEATURE_DIR.mkdir(parents=True, exist_ok=True)
     table.write_parquet(path)
     info.write_text(json.dumps(signature, indent=2) + '\n')

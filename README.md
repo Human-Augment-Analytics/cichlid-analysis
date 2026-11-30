@@ -21,6 +21,31 @@ uv run marimo edit model_performance_report.py
 You can edit the marimo notebook from the browser with the above command, or just work on it in
 VSCode with the Marimo extension, just like Jupyter.
 
+## Generalizability report
+
+The Marimo notebook compares seven leave-one-video-out folds and the final
+evaluation on the seeded holdout, `0028_vid`. The checked-in predictions and
+historical score tables let you regenerate the report without the pose data.
+
+```sh
+uv run marimo edit generalizability_report.py
+uv run marimo export html generalizability_report.py -o outputs/reports/generalizability_report.html -f
+```
+
+To rerun training on Modal, configure the Modal CLI and use a workspace volume
+named `cichlid-rl-runs`. Upload the pose and pair Parquet files for all eight
+annotated videos to `/generalizability-inputs` on that volume using their
+annotation video IDs as filenames. The aliases in `evaluation/generalizability.py`
+map the original stems to those IDs. Each job writes its predictions and split
+metadata to the volume and copies them to the local report inputs on completion.
+
+```sh
+uv run --with modal==1.6.4 modal run --detach modal_runs/generalizability.py --batch boosted-fqi-turns
+BASELINES=$(uv run python -c 'from evaluation.generalizability import MODELS; print(",".join(name for name in MODELS if not name.startswith("rl_")))')
+uv run --with modal==1.6.4 modal run --detach modal_runs/generalizability.py \
+  --batch baseline-holdout --phase holdout --models "$BASELINES"
+```
+
 ## Repository layout
 
 - `data/`: video and parquet files

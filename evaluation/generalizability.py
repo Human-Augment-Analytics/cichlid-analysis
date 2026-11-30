@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SEED = 42
 GENERALIZABILITY_DIR = ROOT / 'outputs' / 'generalizability'
 FOLDS_DIR = GENERALIZABILITY_DIR / 'folds'
+HOLDOUT_DIR = GENERALIZABILITY_DIR / 'holdout' / 'final'
 # --train-videos runs go here, never into FOLDS_DIR, so the report cannot mistake them for folds.
 DEBUG_FOLDS_DIR = GENERALIZABILITY_DIR / 'debug_folds'
 # Annotation video id -> data file stem (download_data.py names), from the annotation file each id
@@ -43,6 +44,8 @@ DEFAULT_ALIASES = {'0007_vid': '0007-day6_vid', 'vid5-v07_d05': '0007-day5_vid',
 # (models/common/annotated_negatives.py); the others have no such option.
 FRAME = {'xgboost_pose_pair': ('models.xgboost_frame', 'pair'),
          'xgboost_turns': ('models.xgboost_frame', 'pairturns'),
+         'xgboost_turns30': ('models.xgboost_frame', 'pairturns30'),
+         'xgboost_turns28': ('models.xgboost_frame', 'pairturns28'),
          'xgboost_pairmotion': ('models.xgboost_frame', 'pairmotion'),
          'lrcv_pose_pair': ('models.logistic_regression_cv', 'pair'),
          'lrcv_turns': ('models.logistic_regression_cv', 'pairturns'),
@@ -54,6 +57,23 @@ MODELS = {
               'predict': [['-m', 'models.common.score', name],
                           ['-m', f'{module}.predict', '--features', feature]]}
        for name, (module, feature) in FRAME.items()},
+    # Live (real-time) detection with 4 s latency: causal features (rule windows end at the frame), and spans from
+    # the fixed-lag online decoder (models/common/live_decode.py) instead of the offline span rules.
+    'xgboost_turns_live': {
+        'prepare': ['pair'],
+        'train': ['-m', 'models.xgboost_frame.train', '--features', 'pairturnslive'],
+        'annotated_negatives': True,
+        'predict': [['-m', 'models.common.score', 'xgboost_turns_live'],
+                    ['-m', 'models.common.live_decode', 'xgboost_turns_live']]},
+    # xgboost_turns' scores (centred windows, not causal) with the same decoder: the decoder's effect alone. No
+    # training of its own: list it after xgboost_turns, whose fold model it decodes.
+    'xgboost_turns_viterbi': {
+        'prepare': ['pair'],
+        'train': None,
+        'uses': 'xgboost_turns',
+        'annotated_negatives': True,
+        # xgboost_turns' predict step has already scored the test video.
+        'predict': [['-m', 'models.common.live_decode', 'xgboost_turns', '--output-name', 'xgboost_turns_viterbi']]},
     # The centered-window model of models/xgboost (121 frames of 5 closest-pair signals) with its own
     # 70/30 frame split, 0.5 threshold and 30-frame vote; it needs only the pose and pair tables.
     'xgboost': {
@@ -73,7 +93,7 @@ MODELS = {
         'annotated_negatives': True,
         'predict': [['-m', 'models.rl_fqi.predict', '--features', feature]]}
        for name, feature in (('rl_fqi_pairmotion', 'pairmotion'), ('rl_fqi_turns', 'pairturns'))},
-    # The same decision process learned with PPO and DDPG (models/rl_deep); a GPU is used if present.
+    # The same decision process learned with PPO and DDPG (models/rl_deep).
     **{f'rl_{algorithm}_{suffix}': {
         'prepare': ['pair'] + (['pairmotion'] if feature == 'pairmotion' else []),
         'train': ['-m', 'models.rl_deep.train', '--algorithm', algorithm, '--features', feature, '--skip-oof'],
@@ -96,10 +116,10 @@ def split_videos(videos=None, seed=SEED):
     return holdout, [v for v in videos if v != holdout]
 
 
-def fold_dir(test_video, train_videos=None, default_train_videos=None):
+def fold_dir(test_video, train_videos=None, default_train_videos=None, folds_dir=None):
     """A fold's output root; a non-default training set gets its own folder under DEBUG_FOLDS_DIR."""
     if train_videos is None or sorted(train_videos) == sorted(default_train_videos or []):
-        return FOLDS_DIR / test_video
+        return Path(folds_dir or FOLDS_DIR) / test_video
     digest = hashlib.sha1(','.join(sorted(train_videos)).encode()).hexdigest()[:8]
     return DEBUG_FOLDS_DIR / f'{test_video}_{len(train_videos)}videos_{digest}'
 
@@ -191,16 +211,21 @@ def run(args, env, log):
     return time.time() - started
 
 
-def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None):
+def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout=None, folds_dir=None, final=False):
     """Train every model on the fold's training videos and predict its test video."""
     from models.common.config import write_finalized_spans
 
+    if final and (holdout is None or test_video != holdout or holdout in cv_videos
+                  or train_videos is not None):
+        raise SystemExit('Final evaluation requires the seeded holdout and all cross-validation videos')
+    if not final and test_video == holdout:
+        raise SystemExit('Use final evaluation to score the seeded holdout')
     default_train = sorted(v for v in cv_videos if v != test_video)
     train_videos = sorted(train_videos or default_train)
     forbidden = sorted({test_video, holdout} & set(train_videos))
     if forbidden:
         raise SystemExit(f'{test_video} fold: training videos must not include {forbidden}')
-    folder = fold_dir(test_video, train_videos, default_train)
+    folder = fold_dir(test_video, train_videos, default_train, folds_dir or (HOLDOUT_DIR if final else FOLDS_DIR))
     folder.mkdir(parents=True, exist_ok=True)
     log = folder / 'run.log'
     base = {**os.environ, 'PYTHONPATH': str(ROOT), 'PYTHONUNBUFFERED': '1',
@@ -222,6 +247,7 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
         partial.write_text(json.dumps(status, indent=2) + '\n')
         os.replace(partial, status_path)
 
+    save()
     prepared = set(status.get('prepared', []))
     for name in models:
         spec = MODELS[name]
@@ -238,23 +264,30 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
         (folder / predictions).unlink(missing_ok=True)
         entry = status['models'][name] = {'annotated_negatives': bool(spec.get('annotated_negatives'))}
         save()
-        entry['train_seconds'] = round(run(spec['train'], train_env, log), 1)
+        if spec['train'] is None:  # decodes another model's fold model ('uses')
+            if not (status['models'].get(spec['uses']) or {}).get('predictions'):
+                raise RuntimeError(f'{name} needs {spec["uses"]} trained in this fold first; list it before {name}')
+            entry['train_seconds'], entry['decodes'] = 0.0, spec['uses']
+        else:
+            entry['train_seconds'] = round(run(spec['train'], train_env, log), 1)
         save()
         entry['predict_seconds'] = round(sum(run(step, test_env, log) for step in spec['predict']), 1)
+        if not (folder / predictions).is_file():
+            raise RuntimeError(f'{name} did not write {predictions}')
         entry['predictions'] = str(predictions)  # written last: marks the model finished
         save()
         print(f'{test_video} · {name}: trained in {entry["train_seconds"]:.0f} s', flush=True)
     return status
 
 
-def fold_results(folds_dir=FOLDS_DIR):
+def fold_results(folds_dir=FOLDS_DIR, *, final=False, nested=False):
     """Evaluate each finished fold's predictions on its test video. One row per model and fold."""
     from evaluation.evaluate import evaluate, read_ground_truth, read_ground_truth_labels, read_predictions
 
     gt, labels = read_ground_truth(), read_ground_truth_labels()
-    _, cv_videos = split_videos()
+    holdout, cv_videos = split_videos()
     rows = []
-    for status_path in sorted(Path(folds_dir).glob('*/fold.json')):
+    for status_path in sorted(Path(folds_dir).glob('*/*/fold.json' if nested else '*/fold.json')):
         status = json.loads(status_path.read_text())
         video, folder = status['test_video'], status_path.parent
         counts = json.loads((folder / 'video_frames.json').read_text()) \
@@ -262,6 +295,8 @@ def fold_results(folds_dir=FOLDS_DIR):
         from models.logistic_regression.train import VIDEO_FRAMES
         frames = counts.get(video) or VIDEO_FRAMES.get(video)
         standard = status['train_videos'] == sorted(v for v in cv_videos if v != video)
+        if final and not (video == holdout and standard):
+            continue
         for name, entry in status['models'].items():
             if 'predictions' not in entry:  # started but not finished (or failed)
                 continue
@@ -294,11 +329,16 @@ def main():
     parser.add_argument('--train-videos', nargs='+', default=None,
                         help='debugging: train on these videos instead of the other fold videos; '
                              f'results go to {DEBUG_FOLDS_DIR.relative_to(ROOT)}/, not into the report')
+    parser.add_argument('--folds-dir', type=Path, default=None,
+                        help=f'fold output root (default {FOLDS_DIR.relative_to(ROOT)}); for a separate set of runs')
+    parser.add_argument('--final', action='store_true', help='train on every fold video and score the seeded holdout')
     args = parser.parse_args()
+    if args.final and (args.fold or args.fold_index or args.train_videos is not None):
+        parser.error('--final uses the seeded holdout and all cross-validation videos')
 
     holdout, cv_videos = split_videos()
     if args.list:
-        print(f'Seed {SEED}: holdout {holdout} (never trained on or evaluated here)')
+        print(f'Seed {SEED}: holdout {holdout} (evaluated only with --final)')
         for index, video in enumerate(cv_videos):
             print(f'  fold {index}: test {video}, train {len(cv_videos) - 1} others')
         return
@@ -307,10 +347,12 @@ def main():
         raise SystemExit(f'{holdout} is the seeded holdout video; it is not a fold')
     from models.common.config import DATA_DIR
     aliases = {**DEFAULT_ALIASES, **dict(item.split('=', 1) for item in args.alias)}
-    needed = sorted(set(cv_videos if args.train_videos is None else [*args.train_videos, *tests]))
+    if args.final:
+        tests = [holdout]
+    needed = sorted(set([*(args.train_videos or cv_videos), *tests]))
     data = link_data(needed, args.data_dir or DATA_DIR, aliases)
     for test in tests:
-        run_fold(test, cv_videos, args.models, data, args.train_videos, holdout)
+        run_fold(test, cv_videos, args.models, data, args.train_videos, holdout, args.folds_dir, final=args.final)
 
 
 if __name__ == '__main__':

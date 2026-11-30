@@ -1,0 +1,80 @@
+{
+  "test_video": "vid6-v18_d18",
+  "train_videos": [
+    "0007_vid",
+    "0031_vid",
+    "0037_vid",
+    "vid3-v13_d13",
+    "vid5-v07_d05",
+    "vid7-v02_d00"
+  ],
+  "seed": 42,
+  "models": {
+    "actionformer_pairmotion": {
+      "train_seconds": 3455.2,
+      "predict_seconds": 479.9,
+      "predictions": "predictions/actionformer_pairmotion/vid6-v18_d18.csv",
+      "annotated_negatives": false
+    },
+    "lrcv_pairmotion": {
+      "train_seconds": 1244.5,
+      "predict_seconds": 27.4,
+      "predictions": "predictions/lrcv_pairmotion/vid6-v18_d18.csv",
+      "annotated_negatives": false
+    },
+    "lrcv_pose_pair": {
+      "train_seconds": 588.0,
+      "predict_seconds": 7.7,
+      "predictions": "predictions/lrcv_pose_pair/vid6-v18_d18.csv",
+      "annotated_negatives": false
+    },
+    "lrcv_turns": {
+      "train_seconds": 297.3,
+      "predict_seconds": 8.7,
+      "predictions": "predictions/lrcv_turns/vid6-v18_d18.csv",
+      "annotated_negatives": false
+    },
+    "xgboost_pairmotion": {
+      "train_seconds": 274.5,
+      "predict_seconds": 8.2,
+      "predictions": "predictions/xgboost_pairmotion/vid6-v18_d18.csv",
+      "annotated_negatives": false
+    },
+    "xgboost_pose_pair": {
+      "train_seconds": 231.1,
+      "predict_seconds": 7.2,
+      "predictions": "predictions/xgboost_pose_pair/vid6-v18_d18.csv",
+      "annotated_negatives": false
+    },
+    "xgboost_turns": {
+      "train_seconds": 116.5,
+      "predict_seconds": 5.9,
+      "predictions": "predictions/xgboost_turns/vid6-v18_d18.csv",
+      "annotated_negatives": false
+    },
+    "rl_fqi_turns": {
+      "annotated_negatives": true,
+      "train_seconds": 427.2,
+      "predict_seconds": 8.3,
+      "predictions": "predictions/rl_fqi_turns/vid6-v18_d18.csv"
+    },
+    "xgboost_turns_viterbi": {
+      "annotated_negatives": true,
+      "train_seconds": 0.0,
+      "decodes": "xgboost_turns",
+      "predict_seconds": 29.4,
+      "predictions": "predictions/xgboost_turns_viterbi/vid6-v18_d18.csv"
+    },
+    "xgboost_turns_live": {
+      "annotated_negatives": true,
+      "train_seconds": 338.8,
+      "predict_seconds": 35.6,
+      "predictions": "predictions/xgboost_turns_live/vid6-v18_d18.csv"
+    }
+  },
+  "prepared": [
+    "pair",
+    "pairmotion"
+  ],
+  "annotated_negatives_note": "Backfilled 2026-11-28: predictions are byte-identical to the PACE run (~/scratch/cichlid-analysis), whose code had no reviewed-negatives option."
+}

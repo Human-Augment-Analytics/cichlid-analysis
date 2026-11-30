@@ -13,13 +13,21 @@ __generated_with = "0.24.2"
 app = marimo.App(width="full")
 
 with app.setup(hide_code=True):
+    import os
     from io import BytesIO
 
     import marimo as mo
     import polars as pl
     from matplotlib.figure import Figure
 
-    from evaluation.generalizability import FOLDS_DIR, MODELS, SEED, fold_dir, fold_results, split_videos
+    from evaluation.generalizability import (FOLDS_DIR, GENERALIZABILITY_DIR, HOLDOUT_DIR, MODELS, SEED,
+                                             fold_dir, fold_results, split_videos)
+
+    MODAL_DIR = GENERALIZABILITY_DIR / "modal"
+    MODAL_BATCH = os.environ.get("CIRCLING_MODAL_BATCH", "boosted-fqi-turns")
+    BASELINE_MODAL_BATCH = os.environ.get("CIRCLING_BASELINE_MODAL_BATCH", "baseline-holdout")
+    RL_MODEL = "rl_fqi_turns"
+    BASELINE_MODELS = sorted(name for name in MODELS if not name.startswith("rl_"))
 
     METRICS = ("mof", "edit_score", "f1@10", "f1@25", "f1@50", "frame_precision", "frame_recall",
                "frame_f1", "frame_iou", "direction_f1", "direction_accuracy", "cycle_mae")
@@ -35,7 +43,7 @@ def _():
 
     - **Holdout.** `random.Random({SEED}).choice(...)` over the sorted annotated videos picks
       **`{holdout}`**. No fold trains or is evaluated on it. It is scored only once, in the
-      `{holdout}` columns of the results table.
+      final holdout table.
     - **Leave one video out.** Each of the other {len(cv_videos)} videos is the test video of one
       fold. Models train on the remaining {len(cv_videos) - 1} only (segment sampling, early stopping and
       postprocessing selection included), then predict the whole test video.
@@ -70,7 +78,8 @@ def _(cv_videos):
             "fold": _index, "test_video": _video,
             "train_videos": ", ".join(_status.get("train_videos", [])) or "—",
             **{_name: ("✓" if (fold_dir(_video) / _entry.get("predictions", "")).is_file() else "…")
-               if (_entry := _status["models"].get(_name)) else "" for _name in MODELS},
+               if (_entry := _status["models"].get(_name)) else ""
+               for _name in MODELS if not _name.startswith("rl_") or _name == RL_MODEL},
         })
     mo.vstack([
         mo.md("## Fold status\n\n✓ predictions written · … started, not finished · blank not run"),
@@ -82,7 +91,22 @@ def _(cv_videos):
 @app.cell(hide_code=True)
 def _(cv_videos, holdout):
     folds = fold_results()
-    mo.stop(folds.is_empty(), mo.md("No finished folds yet in `outputs/generalizability/folds/`."))
+    _modal = fold_results(MODAL_DIR / MODAL_BATCH / "folds", nested=True)
+    if not _modal.is_empty():
+        _modal = _modal.filter(pl.col("model") == RL_MODEL).unique(
+            subset=["model", "test_video"], maintain_order=True)
+    if not folds.is_empty():
+        folds = folds.filter(~pl.col("model").str.starts_with("rl_") | (pl.col("model") == RL_MODEL))
+        if not _modal.is_empty() and _modal.filter(
+            (pl.col("model") == RL_MODEL) & pl.col("standard_train_set") & pl.col("test_video").is_in(cv_videos)
+        )["test_video"].n_unique() == len(cv_videos):
+            folds = folds.filter(pl.col("model") != RL_MODEL)
+    folds = pl.concat([
+        _data.with_columns(source=pl.lit(_source))
+        for _data, _source in ((folds, "fold run"), (_modal, "Modal"))
+        if not _data.is_empty()
+    ], how="diagonal_relaxed") if not (folds.is_empty() and _modal.is_empty()) else pl.DataFrame()
+    mo.stop(folds.is_empty(), mo.md("No finished folds yet."))
     _outside = sorted(set(folds["test_video"]) - set(cv_videos))
     mo.stop(holdout in _outside, mo.md(f"**`{holdout}` is the holdout video but has fold results.**"))
     folds = folds.filter(pl.col("test_video").is_in(cv_videos))
@@ -96,12 +120,10 @@ def _(cv_videos, holdout):
 
 @app.cell(hide_code=True)
 def _(cv_videos, folds, holdout, metrics):
-    from evaluation.generalizability import GENERALIZABILITY_DIR
-
     _scores = list(dict.fromkeys(("f1@50", "frame_f1", "frame_precision", "frame_recall", *metrics)))
     _columns = ["model", "source", "reviewed_negatives", "test_video", "pred_segments", "gt_segments",
                 "wall_seconds", *_scores]
-    _parts = [folds.with_columns(source=pl.lit("fold run"))]
+    _parts = [folds]
     _plain = GENERALIZABILITY_DIR / "xgboost_plain_fold_scores.csv"
     if _plain.exists():
         _parts.append(pl.read_csv(_plain, infer_schema_length=None).with_columns(
@@ -146,8 +168,12 @@ def _(cv_videos, folds, holdout, metrics):
         One row for each model and reviewed-negatives setting, highest mean F1@50 first. Each score
         is the mean over the {len(cv_videos)} folds; `_std` is the standard deviation across folds.
         A model is `complete` when all {len(cv_videos)} folds have finished. The rows come from
-        four runs on the same folds:
+        runs on the same folds:
 
+        - **Modal.** Boosted Fitted Q-Iteration with turns features (`rl_fqi_turns`), trained with
+          reviewed hard negatives and standard settings. It was selected from the existing seven-fold
+          Boosted FQI results, where turns features scored 0.792 and pair-motion features scored 0.711.
+          The final test uses the separate holdout.
         - **fold run.** `evaluation/generalizability.py` as a Slurm array on PACE.
           `reviewed_negatives` is the setting `fold.json` records for each model (`unknown` when
           the record predates it). The current `xgboost_*` train CLIs add the reviewed negatives by
@@ -182,7 +208,7 @@ def _(cv_videos, folds, holdout, metrics):
         has), so compare `with` and `without` only inside one source.
 
         **`{holdout}` columns** are the final test: one model trained on all {len(cv_videos)} fold
-        videos. The fold run did not score `{holdout}`, so those cells are empty for it.
+        videos. The final Modal scores appear below the fold chart.
         """),
         mo.ui.table(combined, selection=None, pagination=False),
     ])
@@ -194,7 +220,7 @@ def _(combined, results):
     from matplotlib.lines import Line2D
 
     _colors = {"with": "#7954c7", "without": "#2a9d8f", "unknown": "#9ca3af", "n/a": "#d97706"}
-    _markers = {"fold run": "o", "rule-based": "D", "plain xgboost": "s", "shared features": "^"}
+    _markers = {"fold run": "o", "rule-based": "D", "plain xgboost": "s", "shared features": "^", "Modal": "P"}
     _rows = combined.sort("f1@50", descending=False, nulls_last=False)
     _figure = Figure(figsize=(10, 0.32 * _rows.height + 1.6), layout="constrained")
     _axis = _figure.subplots()
@@ -224,6 +250,60 @@ def _(combined, results):
         mo.image(_buffer.getvalue(), width="80%", alt="Per-fold F1@50 for each model, ordered by mean"),
         mo.accordion({"Per-fold scores (one row for each model, setting and test video)":
                       mo.ui.table(results.drop("wall_seconds"), selection=None, pagination=False)}),
+    ])
+    return
+
+
+@app.cell(hide_code=True)
+def _(combined, holdout):
+    _modal = fold_results(MODAL_DIR / MODAL_BATCH / "holdout", final=True, nested=True)
+    if not _modal.is_empty():
+        _modal = _modal.filter(pl.col("model") == RL_MODEL).unique(
+            subset=["model", "test_video"], maintain_order=True)
+    _baselines = fold_results(MODAL_DIR / BASELINE_MODAL_BATCH / "holdout", final=True, nested=True)
+    if not _baselines.is_empty():
+        _baselines = _baselines.filter(pl.col("model").is_in(BASELINE_MODELS)).unique(
+            subset=["model", "test_video"], maintain_order=True)
+    _local = fold_results(HOLDOUT_DIR, final=True)
+    if not _local.is_empty():
+        _local = _local.filter(pl.col("model").is_in([RL_MODEL, *BASELINE_MODELS]))
+    _parts = [
+        _rows.with_columns(source=pl.lit(_source))
+        for _rows, _source in ((_modal, "Modal"), (_baselines, "Modal"), (_local, "local"))
+        if not _rows.is_empty()
+    ]
+    _historical = combined.filter(pl.col(f"f1@50_{holdout}").is_not_null()).select(
+        "model", "source", "reviewed_negatives",
+        pl.when(pl.col("source") == "rule-based").then(0).otherwise(7).alias("train_videos"),
+        pl.col(f"f1@50_{holdout}").alias("f1@50"), pl.col(f"frame_f1_{holdout}").alias("frame_f1"),
+    )
+    if not _historical.is_empty():
+        _parts.append(_historical)
+    _columns = ["model", "source", "train_videos", "reviewed_negatives", "f1@50", "frame_f1"]
+    if _parts:
+        _scores = pl.concat(_parts, how="diagonal_relaxed").sort("f1@50", descending=True)
+        _table = mo.ui.table(_scores.select(_columns), selection=None, pagination=False)
+    else:
+        _table = mo.md("The final holdout results are pending.")
+    _fqi_cv = combined.filter((pl.col("model") == RL_MODEL) & pl.col("complete")).head(1)
+    _fqi_summary = "Boosted FQI holdout results are pending."
+    if not _modal.is_empty():
+        _fqi_summary = (f"**Boosted FQI with turns features** scored **{_modal['f1@50'][0]:.3f} F1@50** "
+                        f"and **{_modal['frame_f1'][0]:.3f} frame F1** on `{holdout}`.")
+        if not _fqi_cv.is_empty():
+            _fqi_summary += (f" Its seven development folds averaged **{_fqi_cv['f1@50'][0]:.3f} F1@50** "
+                             f"with SD **{_fqi_cv['f1@50_std'][0]:.3f}**.")
+    _done = _baselines["model"].to_list() if not _baselines.is_empty() else []
+    _pending = sorted(set(BASELINE_MODELS) - set(_done))
+    _status = f"Modal holdout results are available for **{len(_done)} of {len(BASELINE_MODELS)}** registered baselines."
+    if _pending:
+        _status += " Still pending are " + ", ".join(f"`{_name}`" for _name in _pending) + "."
+    mo.vstack([
+        mo.md(f"## Final holdout performance on `{holdout}`\n\n"
+              "Trainable models fit all seven cross-validation videos before predicting the holdout. "
+              "The rule-based baseline has no training step.\n\n"
+              f"{_fqi_summary}\n\n{_status}"),
+        _table,
     ])
     return
 
