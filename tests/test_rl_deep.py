@@ -442,24 +442,32 @@ class DecisionTransformerDataTests(unittest.TestCase):
             config = dict(context_steps=16, token_width=32, heads=2, blocks=1, updates=500, batch=16,
                           warmup_updates=20, near_steps=40, dropout=0.2)
 
-            def fitted(monitor):
-                agent = DecisionTransformerAgent(DTConfig(**config), Reward(), ['a', 'b', 'c'])
+            def fitted(monitor, **extra):
+                agent = DecisionTransformerAgent(DTConfig(**config, **extra), Reward(), ['a', 'b', 'c'])
                 return agent.fit(videos[:1], monitor=monitor)
 
-            plain, watched = fitted(None), fitted(videos[1:])
+            # eval_every runs full-video rollouts between updates; they must not change training either.
+            plain, watched = fitted(None), fitted(videos[1:], eval_every=250)
             assert [row['loss'] for row in plain.history] == [row['loss'] for row in watched.history[1:]]
             for key, value in plain.nets['dt'].state_dict().items():
                 torch.testing.assert_close(watched.nets['dt'].state_dict()[key], value, rtol=0, atol=0)
             assert 'heldout_loss' not in plain.history[0]
             assert [row['update'] for row in watched.history] == [0, 250, 500]
+            keys = ('train_eval_loss', 'heldout_loss', 'train_eval_clean_loss', 'heldout_clean_loss')
             for row in watched.history:
-                assert np.isfinite(row['train_eval_loss']) and np.isfinite(row['heldout_loss']), row
+                assert all(np.isfinite(row[key]) for key in keys), row
             assert watched.history[-1]['train_eval_loss'] < watched.history[0]['train_eval_loss']
+            assert 'heldout_f1@50' not in watched.history[0]
+            assert all(0 <= row['heldout_f1@50'] <= 1 for row in watched.history[1:]), watched.history
+
+            # The constant schedule keeps the peak rate after warmup, so training differs from the cosine one.
+            constant = fitted(None, lr_schedule='constant')
+            assert constant.history[-1]['loss'] != plain.history[-1]['loss']
 
             with tempfile.TemporaryDirectory() as folder:
                 write_training_curve(Path(folder), watched.history, ['held'])
                 lines = (Path(folder) / 'training_curve.csv').read_text().splitlines()
-                assert lines[0].split(',')[-2:] == ['train_eval_loss', 'heldout_loss'], lines[0]
+                assert set(keys) <= set(lines[0].split(',')), lines[0]
                 assert len(lines) == 4 and (Path(folder) / 'training_curve.png').stat().st_size > 0
         ''')
         result = subprocess.run([sys.executable, '-c', code], cwd=root,

@@ -214,7 +214,8 @@ def write_training_curve(output_dir, history, monitor):
     updates = [row['update'] for row in rows]
     labels = {'loss': 'training batches (running mean, dropout on)',
               'train_eval_loss': 'training videos (fixed windows)',
-              'heldout_loss': f'held-out {", ".join(monitor)} (fixed windows)'}
+              'heldout_loss': f'held-out {", ".join(monitor)} (fixed windows)',
+              'heldout_clean_loss': f'held-out {", ".join(monitor)}, annotation variant only'}
     for key, label in labels.items():
         if any(row.get(key) is not None for row in rows):
             axis.plot(updates, [row.get(key) for row in rows], label=label, linewidth=1.5)

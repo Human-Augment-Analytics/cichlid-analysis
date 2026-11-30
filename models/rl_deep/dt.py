@@ -116,6 +116,8 @@ class DTConfig:
     bout_length_loss_power: float = 0.0  # 1 gives each annotated bout at least 2 s long equal total weight.
     symmetric_features: int = 0  # 1 appends the swap-invariant pair features (augment.symmetric_plan) to the inputs.
     swap_copy_features: int = 0  # 1 appends the fish-swapped values that are not already columns (augment.swap_copy_plan).
+    lr_schedule: str = 'cosine'  # 'cosine': decay to 0.1x over all updates; 'constant': warmup, then the peak rate.
+    eval_every: int = 0  # > 0: full-video F1@50 on the monitored videos every this many updates (logged only).
 
 
 def moments(arrays):
@@ -513,22 +515,37 @@ class DecisionTransformerAgent(DeepAgent):
             checks['heldout_loss'] = (monitor_set, self.sample_windows(monitor_set, count, context, check_rng))
 
         def check_losses():
+            """Loss on the check windows: their sampled label variants, and the annotation alone (variant 0, the
+            variant prediction conditions on)."""
             net.eval()
             out = {}
             with torch.no_grad():
                 for key, (data, (vid, start, variant)) in checks.items():
-                    total = 0.0
-                    for first in range(0, len(vid), cfg.batch):
-                        part = slice(first, first + cfg.batch)
-                        loss, _, _ = batch_loss(data, vid[part], start[part], variant[part])
-                        total += float(loss) * len(vid[part])
-                    out[key] = total / len(vid)
+                    for name, variants in ((key, variant), (key.replace('_loss', '_clean_loss'), 0 * variant)):
+                        total = 0.0
+                        for first in range(0, len(vid), cfg.batch):
+                            part = slice(first, first + cfg.batch)
+                            loss, _, _ = batch_loss(data, vid[part], start[part], variants[part])
+                            total += float(loss) * len(vid[part])
+                        out[name] = total / len(vid)
             net.train()
             return out
 
+        def check_rollouts():
+            """Full-video F1@50 and frame-F1 of the greedy policy on each monitored video (mean over them)."""
+            from models.rl_fqi.train import evaluate
+
+            net.eval()
+            rows = [evaluate(self, video) for video in monitor]
+            net.train()
+            return {'heldout_f1@50': float(np.mean([r['f1@50'] for r in rows])),
+                    'heldout_frame_f1': float(np.mean([r['frame_f1'] for r in rows]))}
+
+        if cfg.lr_schedule not in ('cosine', 'constant'):
+            raise ValueError(f'unknown lr_schedule {cfg.lr_schedule!r} (cosine or constant)')
         optimizer = torch.optim.AdamW(net.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay)
         schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda u: min(1.0, (u + 1) / cfg.warmup_updates) * (
-            0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * min(1.0, u / cfg.updates)))))
+            1.0 if cfg.lr_schedule == 'constant' else 0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * min(1.0, u / cfg.updates)))))
         print(f'Decision Transformer: {cfg.updates} updates of {cfg.batch} x {context} steps, '
               f'{cfg.variants} trajectories per video ({cfg.return_conditioning} returns)', flush=True)
         if checks:
@@ -550,9 +567,14 @@ class DecisionTransformerAgent(DeepAgent):
             if (update + 1) % 250 == 0 or update + 1 == cfg.updates:
                 row = {'update': update + 1, 'loss': float(np.mean(losses)), 'accuracy': float(np.mean(hits)),
                        'seconds': time.time() - started, **(check_losses() if checks else {})}
+                if monitor and cfg.eval_every and ((update + 1) % cfg.eval_every == 0 or update + 1 == cfg.updates):
+                    row.update(check_rollouts())
+                    print(f'  update {update + 1}: held-out F1@50 {row["heldout_f1@50"]:.3f}, frame-F1 '
+                          f'{row["heldout_frame_f1"]:.3f}', flush=True)
                 self.history.append(row)
                 if (update + 1) % 1000 == 0 or update + 1 == cfg.updates:
-                    curve = ''.join(f', {key.replace("_", " ")} {row[key]:.4f}' for key in checks)
+                    curve = ''.join(f', {key.replace("_", " ")} {row[key]:.4f}' for key in row
+                                    if key.endswith('_loss'))
                     print(f'  update {update + 1}/{cfg.updates}: loss {row["loss"]:.4f}{curve}, accuracy '
                           f'{row["accuracy"]:.4f} ({row["seconds"]:.0f} s)', flush=True)
                 losses, hits = [], []

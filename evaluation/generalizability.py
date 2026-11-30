@@ -177,6 +177,12 @@ LIVE_EXPERIMENTS['rl_dt_turns_live_combo_30k'] = ('dt', [*LIVE_EXPERIMENTS['rl_d
 # length was read from the folds' own test videos, so this variant's fold scores are optimistic.
 LIVE_EXPERIMENTS['rl_dt_turns_live_combo_2k'] = ('dt', [*LIVE_EXPERIMENTS['rl_dt_turns_live_combo'][1],
                                                         '--updates', '2000'])
+# Double-descent test (outputs/rl_selection/augtune/double_descent/FINDINGS.md): no regularisation (constant learning
+# rate, no weight decay, no dropout, mirror copy only), 200k updates, full-video F1@50 on the test video every 10k.
+_DOUBLE_DESCENT = [*_LIVE_AUGMENT, *_LIVE_DT, '--lr-schedule', 'constant', '--weight-decay', '0', '--dropout', '0',
+                   '--updates', '200000', '--eval-every', '10000']
+LIVE_EXPERIMENTS['rl_dt_turns_live_dd_base'] = ('dt', _DOUBLE_DESCENT)  # 0.72M parameters
+LIVE_EXPERIMENTS['rl_dt_turns_live_dd_large'] = ('dt', [*_DOUBLE_DESCENT, '--token-width', '256', '--blocks', '6'])
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
     _args = ['--features', 'pairturnslive', '--name', _name]
