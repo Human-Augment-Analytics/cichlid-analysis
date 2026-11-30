@@ -43,6 +43,9 @@ Rewards (in units of one correctly labelled step)
   ``mismatch_cost`` if its frame IoU with every annotated span is below ``match_iou``, and earns
   ``match_bonus`` otherwise. This approximates segmental F1@50 and replaces the minimum-length and
   gap-joining rules that the frame models need.
+* ``mismatch_rule='no_overlap'`` changes the penalty: only a closed span that overlaps no annotated
+  span (IoU 0) costs ``mismatch_cost``. A span with 0 < IoU < ``match_iou`` earns nothing, and one with
+  IoU >= ``match_iou`` earns ``match_bonus``. The default, ``'below_match'``, is the rule above.
 
 ``match_bonus`` is 0 by default. With discounting, a positive bonus is worth more the sooner it is
 paid, so the agent learns to close a span as soon as it covers half of an annotated span, then
@@ -64,6 +67,7 @@ class Reward:
     match_bonus: float = 0.0
     mismatch_cost: float = 10.0
     match_iou: float = 0.5
+    mismatch_rule: str = 'below_match'  # or 'no_overlap' (see the module docstring)
 
     def as_dict(self):
         return asdict(self)
@@ -178,8 +182,14 @@ def rewards(t, mode, duration, action, labels, spans, frame_count, reward, step=
         first_step = np.where(mode == 1, t - duration, t)[ends]
         last_step = np.where(close, t - 1, t)[ends]
         start, end = step_frames(first_step, last_step, frame_count, step)
-        matched = best_iou(start, end, spans) >= reward.match_iou
-        out[ends] += np.where(matched, reward.match_bonus, -reward.mismatch_cost)
+        iou = best_iou(start, end, spans)
+        if reward.mismatch_rule == 'below_match':
+            missed = iou < reward.match_iou
+        elif reward.mismatch_rule == 'no_overlap':
+            missed = iou <= 0
+        else:
+            raise ValueError(f'unknown mismatch_rule {reward.mismatch_rule!r} (below_match or no_overlap)')
+        out[ends] += np.where(iou >= reward.match_iou, reward.match_bonus, 0.0) - np.where(missed, reward.mismatch_cost, 0.0)
     return out
 
 

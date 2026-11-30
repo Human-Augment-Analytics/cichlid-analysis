@@ -72,6 +72,18 @@ class DecisionProcessTests(unittest.TestCase):
                                    [1 - 0.5, -1 - 0.5, 1 + 10 - 0.5, 1 - 4 - 0.5, -1 - 4, 1])
         self.assertEqual(Reward().match_bonus, 0.0)
 
+    def test_no_overlap_rule_penalises_only_spans_that_miss_every_annotation(self):
+        labels = step_labels([(30, 74)], 150)
+        spans = np.array([[30, 74]])
+        reward = Reward(step_reward=1, switch_cost=0.5, match_bonus=10, mismatch_cost=4, mismatch_rule='no_overlap')
+        t, mode = np.array([5, 5, 9]), np.array([1, 1, 1])
+        duration, action = np.array([3, 1, 2]), np.array([0, 0, 1])
+        # exact span: bonus; 1-step span with IoU 1/3: no penalty now; open span at the end with no overlap: penalty
+        np.testing.assert_allclose(rewards(t, mode, duration, action, labels, spans, 150, reward),
+                                   [1 + 10 - 0.5, 1 - 0.5, -1 - 4])
+        with self.assertRaises(ValueError):
+            rewards(t, mode, duration, action, labels, spans, 150, Reward(mismatch_rule='other'))
+
     def test_step_reward_is_symmetric_in_the_label(self):
         labels = step_labels([(15, 29), (40, 44)], 50)  # circling fractions 0, 1, 1/3, 0
         reward = Reward(switch_cost=0, mismatch_cost=0)
