@@ -210,6 +210,14 @@ for _aug, _flags in (('swap', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT]),
         LIVE_EXPERIMENTS[f'rl_dt_turns_live_{_aug}_len{_k}k'] = ('dt', [*_flags, '--updates', str(_k * 1000),
                                                                        '--eval-every', '2500'])
 RUN_LENGTH_MODELS = [f'rl_dt_turns_live_{aug}_len{k}k' for aug in ('swap', 'combo') for k in (10, 20, 30, 50)]
+# F1@50 against training length: swap and combo augmentation, 10k-50k updates (each with its cosine schedule over
+# the whole run), full-video F1@50 on the fold's test video every 2,500 updates (logged only). PACE, 2026-12-01.
+_COMBO_AUGMENT = ['--augment-copies', '2', '--augment-swap', '1', '--augment-speed', '0.25', '--augment-dropout', '0.05',
+                  '--augment-noise', '0.1']
+for _aug, _aug_flags in (('swap', _SWAP_AUGMENT), ('combo', _COMBO_AUGMENT)):
+    for _thousands in (10, 20, 30, 50):
+        LIVE_EXPERIMENTS[f'rl_dt_turns_live_{_aug}_u{_thousands}k'] = ('dt', [
+            *_LIVE_AUGMENT, *_aug_flags, *_LIVE_DT, '--updates', str(_thousands * 1000), '--eval-every', '2500'])
 STEP_ENV = {name: {'CIRCLING_RL_STEP': '5'} for name in ('rl_dt_turns_live_swap_es_step5', 'rl_dt_turns_live_swap_step5')}
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
