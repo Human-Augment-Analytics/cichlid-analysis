@@ -199,8 +199,9 @@ LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'] = ('dt', [
 # setting's dropout and weight decay. Its 15-frame counterpart is rl_dt_turns_live_swap.
 LIVE_EXPERIMENTS['rl_dt_turns_live_swap_step5'] = ('dt', LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'][1][:-2])
 # Swap augmentation only, 30,000 updates (cosine schedule over all of them): on 0031_vid the combo setting gained
-# F1@50 0.586 -> 0.757 from 10k to 30k updates.
-LIVE_EXPERIMENTS['rl_dt_turns_live_swap_30k'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT, '--updates', '30000'])
+# F1@50 0.586 -> 0.757 from 10k to 30k updates. Full-video F1@50 on the test video every 2,500 updates (logged only).
+LIVE_EXPERIMENTS['rl_dt_turns_live_swap_30k'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT, '--updates', '30000',
+                                                        '--eval-every', '2500'])
 STEP_ENV = {name: {'CIRCLING_RL_STEP': '5'} for name in ('rl_dt_turns_live_swap_es_step5', 'rl_dt_turns_live_swap_step5')}
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
