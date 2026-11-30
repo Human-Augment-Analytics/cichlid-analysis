@@ -73,7 +73,7 @@ import numpy as np
 
 from models.rl_deep.base import DeepAgent, device
 from models.rl_deep.env import normalized
-from models.rl_fqi.augment import mirror_map
+from models.rl_fqi.augment import mirror_map, symmetric_features, symmetric_plan
 from models.rl_fqi.mdp import STEP, Reward, action_spans, rewards
 
 
@@ -114,6 +114,7 @@ class DTConfig:
     action_history_dropout: float = 0.0
     low_track_context_weight: float = 1.0
     bout_length_loss_power: float = 0.0  # 1 gives each annotated bout at least 2 s long equal total weight.
+    symmetric_features: int = 0  # 1 appends the swap-invariant pair features (augment.symmetric_plan) to the inputs.
 
 
 def moments(arrays):
@@ -336,10 +337,14 @@ class DecisionTransformerAgent(DeepAgent):
     def embedding_index(self):
         return [i for i, c in enumerate(self.columns) if c.startswith('dino_')]
 
+    def symmetric(self):
+        return symmetric_plan(self.columns) if self.config.symmetric_features else []
+
     def input_width(self):
+        extra = len(self.symmetric())
         if self.projection is None:
-            return len(self.columns)
-        return len(self.columns) - len(self.projection['index']) + len(self.projection['components'])
+            return len(self.columns) + extra
+        return len(self.columns) - len(self.projection['index']) + len(self.projection['components']) + extra
 
     def fit_projection(self, raws, sample=200_000):
         """Whitened principal components of the training videos' embedding rows that have a crop."""
@@ -359,12 +364,18 @@ class DecisionTransformerAgent(DeepAgent):
                            'scale': (values[:k] / np.sqrt(len(rows))).astype(np.float32) + 1e-6}
 
     def projected(self, raw):
-        """Raw step observations with the embedding columns replaced by their components (NaN stays NaN)."""
-        if self.projection is None:
-            return np.asarray(raw, dtype=np.float32)
-        p, raw = self.projection, np.asarray(raw, dtype=np.float32)
-        pcs = (raw[:, p['index']] - p['mean']) @ p['components'].T / p['scale']
-        return np.hstack([np.delete(raw, p['index'], axis=1), pcs]).astype(np.float32)
+        """Raw step observations with the embedding columns replaced by their components (NaN stays NaN), then the
+        swap-invariant features if ``symmetric_features`` is 1."""
+        raw = np.asarray(raw, dtype=np.float32)
+        out = raw
+        if self.projection is not None:
+            p = self.projection
+            pcs = (raw[:, p['index']] - p['mean']) @ p['components'].T / p['scale']
+            out = np.hstack([np.delete(raw, p['index'], axis=1), pcs]).astype(np.float32)
+        plan = self.symmetric()
+        if plan:
+            out = np.hstack([out, symmetric_features(raw, self.columns, plan)])
+        return out
 
     def standardized(self, x):
         mode = self.config.input_normalization

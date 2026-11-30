@@ -138,6 +138,38 @@ def swap_map(columns):
     return source, sign
 
 
+def symmetric_plan(columns):
+    """Swap-invariant features of the pair columns: names and (kind, i, j) for ``symmetric_features``.
+
+    For each pair of columns that exchange under ``swap_map`` (bearing_1 / bearing_2, nose1-tail2 / nose2-tail1, ...):
+    their mean and half their absolute difference. For each column that changes sign (relative-heading sine, orbital
+    sine and cosine): the absolute value of the step mean, and the largest absolute value of its min and max.
+    Columns that do not change under the swap are already invariant and get nothing.
+    """
+    source, sign = swap_map(columns)
+    plan = []
+    for i, name in enumerate(columns):
+        j = int(source[i])
+        if sign[i] > 0 and j > i:
+            plan += [(f'sym_mean_{name}', 'mean', i, j), (f'sym_absdiff_{name}', 'absdiff', i, j)]
+        elif sign[i] < 0 and j == i:
+            plan.append((f'sym_abs_{name}', 'abs', i, i))
+        elif sign[i] < 0 and j > i:
+            plan.append((f'sym_absmax_{name.rsplit("_", 1)[0]}', 'absmax', i, j))
+    return plan
+
+
+def symmetric_features(obs, columns, plan=None):
+    """(steps, features) array of the ``symmetric_plan`` features of step observations; NaN stays NaN."""
+    obs = np.asarray(obs, dtype=np.float32)
+    out = []
+    for _, kind, i, j in plan if plan is not None else symmetric_plan(columns):
+        a, b = obs[:, i], obs[:, j]
+        out.append({'mean': (a + b) / 2, 'absdiff': np.abs(a - b) / 2, 'abs': np.abs(a),
+                    'absmax': np.maximum(np.abs(a), np.abs(b))}[kind])
+    return np.stack(out, axis=1).astype(np.float32) if out else np.zeros((len(obs), 0), dtype=np.float32)
+
+
 def swapped(video, columns):
     source, sign = swap_map(columns)
     return replace(video, name=f'{video.name}~swap', obs=(video.obs[:, source] * sign).astype(np.float32))

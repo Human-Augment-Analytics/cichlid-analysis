@@ -128,3 +128,23 @@ class AugmentationTests(unittest.TestCase):
         self.assertEqual(len(plain), 2)
         self.assertEqual(len(more), 6)
         self.assertEqual(len({p.name for p in more}), 6)
+
+
+class SymmetricFeatureTests(unittest.TestCase):
+    COLUMNS = ['bearing_1_rad_sin_mean', 'bearing_2_rad_sin_mean', 'rel_heading_rad_sin_mean', 'rel_heading_rad_sin_min',
+               'rel_heading_rad_sin_max', 'rel_heading_rad_cos_mean', 'dist_nose1_tailtip2_px_mean',
+               'dist_nose2_tailtip1_px_mean', 'track_count']
+
+    def test_features_are_invariant_to_the_fish_swap(self):
+        from models.rl_fqi.augment import swap_map, symmetric_features, symmetric_plan
+        names = [n for n, *_ in symmetric_plan(self.COLUMNS)]
+        self.assertEqual(names, ['sym_mean_bearing_1_rad_sin_mean', 'sym_absdiff_bearing_1_rad_sin_mean',
+                                 'sym_abs_rel_heading_rad_sin_mean', 'sym_absmax_rel_heading_rad_sin',
+                                 'sym_mean_dist_nose1_tailtip2_px_mean', 'sym_absdiff_dist_nose1_tailtip2_px_mean'])
+        obs = np.random.default_rng(0).normal(size=(20, len(self.COLUMNS))).astype(np.float32)
+        obs[3, 0] = np.nan
+        source, sign = swap_map(self.COLUMNS)
+        a = symmetric_features(obs, self.COLUMNS)
+        b = symmetric_features(obs[:, source] * sign, self.COLUMNS)
+        np.testing.assert_allclose(a, b, equal_nan=True)
+        self.assertTrue(np.isnan(a[3, :2]).all() and np.isfinite(a[3, 2:]).all())
