@@ -139,14 +139,15 @@ def swap_map(columns):
 
 
 def swap_copy_plan(columns):
-    """Names and (source, sign) of the swapped value of every column the fish swap changes (``swap_copy_features``).
+    """Names and (source, sign) of the swapped value of every column whose swapped value is not already a column.
 
-    rel_heading_rad_sin_mean -> swap_rel_heading_rad_sin_mean (its negation), bearing_1_* -> swap_bearing_1_* (the
-    bearing_2_* value), and so on. With these columns added, a swap of the two fish only exchanges input columns.
+    Only the columns that change sign under the fish swap qualify: rel_heading_rad_sin_mean -> its negation,
+    rel_heading_rad_sin_min -> minus rel_heading_rad_sin_max, and the same for the orbital sine and cosine. A column that
+    only exchanges places (bearing_1_* <-> bearing_2_*, nose1-tail2 <-> nose2-tail1) already has its swapped value in
+    the other column of the pair, so it gets no copy.
     """
     source, sign = swap_map(columns)
-    return [(f'swap_{name}', int(source[i]), float(sign[i])) for i, name in enumerate(columns)
-            if source[i] != i or sign[i] < 0]
+    return [(f'swap_{name}', int(source[i]), float(sign[i])) for i, name in enumerate(columns) if sign[i] < 0]
 
 
 def swap_copy_features(obs, plan):

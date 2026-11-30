@@ -115,7 +115,7 @@ class DTConfig:
     low_track_context_weight: float = 1.0
     bout_length_loss_power: float = 0.0  # 1 gives each annotated bout at least 2 s long equal total weight.
     symmetric_features: int = 0  # 1 appends the swap-invariant pair features (augment.symmetric_plan) to the inputs.
-    swap_copy_features: int = 0  # 1 appends the fish-swapped value of every column the swap changes (augment.swap_copy_plan).
+    swap_copy_features: int = 0  # 1 appends the fish-swapped values that are not already columns (augment.swap_copy_plan).
 
 
 def moments(arrays):
