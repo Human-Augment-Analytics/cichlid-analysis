@@ -91,7 +91,8 @@ def _(cv_videos, holdout):
     folds = fold_results()
     _modal = fold_results(MODAL_DIR / MODAL_BATCH / "folds", nested=True)
     if not _modal.is_empty():
-        _modal = _modal.unique(subset=["model", "test_video"], maintain_order=True)
+        _modal = _modal.filter(pl.col("model") == RL_MODEL).unique(
+            subset=["model", "test_video"], maintain_order=True)
     if not folds.is_empty():
         folds = folds.filter(~pl.col("model").str.starts_with("rl_") | (pl.col("model") == RL_MODEL))
         if not _modal.is_empty() and _modal.filter(
@@ -262,7 +263,8 @@ def _(combined, results):
 def _(combined, holdout):
     _modal = fold_results(MODAL_DIR / MODAL_BATCH / "holdout", final=True, nested=True)
     if not _modal.is_empty():
-        _modal = _modal.unique(subset=["model", "test_video"], maintain_order=True)
+        _modal = _modal.filter(pl.col("model") == RL_MODEL).unique(
+            subset=["model", "test_video"], maintain_order=True)
     _local = fold_results(HOLDOUT_DIR, final=True)
     _parts = [
         _rows.with_columns(source=pl.lit(_source))
@@ -282,10 +284,11 @@ def _(combined, holdout):
         _table = mo.ui.table(_scores.select(_columns), selection=None, pagination=False)
     else:
         _table = mo.md("The final holdout results are pending.")
+    _pending = "" if not _modal.is_empty() else " Boosted FQI holdout results are pending."
     mo.vstack([
         mo.md(f"## Final holdout performance on `{holdout}`\n\n"
               "Trainable models fit all seven cross-validation videos before predicting the holdout. "
-              "The rule-based baseline has no training step."),
+              f"The rule-based baseline has no training step.{_pending}"),
         _table,
     ])
     return
