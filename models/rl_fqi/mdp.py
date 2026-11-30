@@ -53,11 +53,17 @@ reopen it: every span is split in two. The penalties alone do not reward an earl
 """
 from __future__ import annotations
 
+import os
 from dataclasses import asdict, dataclass
 
 import numpy as np
 
-STEP = 15
+STEP = int(os.environ.get('CIRCLING_RL_STEP') or 15)
+if STEP < 1 or 15 % STEP:
+    raise SystemExit(f'CIRCLING_RL_STEP must divide 15 (1, 3, 5 or 15), not {STEP}')
+# Steps in 0.5 s (15 frames). Rules written in 0.5 s steps multiply their step counts by it, so they keep their
+# duration when CIRCLING_RL_STEP sets shorter steps.
+STEP_SCALE = 15 // STEP
 
 
 @dataclass(frozen=True)

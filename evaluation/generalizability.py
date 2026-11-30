@@ -183,6 +183,18 @@ _DOUBLE_DESCENT = [*_LIVE_AUGMENT, *_LIVE_DT, '--lr-schedule', 'constant', '--we
                    '--updates', '200000', '--eval-every', '10000']
 LIVE_EXPERIMENTS['rl_dt_turns_live_dd_base'] = ('dt', _DOUBLE_DESCENT)  # 0.72M parameters
 LIVE_EXPERIMENTS['rl_dt_turns_live_dd_large'] = ('dt', [*_DOUBLE_DESCENT, '--token-width', '256', '--blocks', '6'])
+# Step-length comparison: swap augmentation only, early stopping on a validation video taken from the training videos
+# (models/rl_fqi/train.py VALIDATION_SEED), patience 8 checks = 2,000 updates. The two runs differ only in the step:
+# 15 frames (0.5 s) or 5 frames. With 5-frame steps every step count keeps its duration: 24-step (4 s) look-ahead,
+# 192-step (32 s) context, 360-step (60 s) near-bout sampling, and the discount and step reward per 5-frame step
+# give the same horizon and reward per second (0.95 ** (1 / 3) and 1 / 3).
+_EARLY_STOP = ['--early-stop-patience', '8']
+LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT, *_EARLY_STOP])
+LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'] = ('dt', [
+    *_LIVE_AUGMENT, *_SWAP_AUGMENT, '--window-steps', '24', '--bout-open-margin', '0.7', '--mirror-inference', '1',
+    '--bout-length-loss-power', '1', '--context-steps', '192', '--near-steps', '360', '--gamma', '0.98305',
+    '--step-reward', '0.333333', *_EARLY_STOP])
+STEP_ENV = {'rl_dt_turns_live_swap_es_step5': {'CIRCLING_RL_STEP': '5'}}
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
     _args = ['--features', 'pairturnslive', '--name', _name]
@@ -193,6 +205,8 @@ for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
         'train': ['-m', f'{_module}.train', *_args, '--skip-oof', *_flags],
         'annotated_negatives': True,
         'predict': [['-m', f'{_module}.predict', *_args]],
+        # Environment for both commands (run_fold): CIRCLING_RL_STEP sets the step length in frames.
+        **({'env': STEP_ENV[_name]} if _name in STEP_ENV else {}),
     }
 
 
@@ -371,9 +385,10 @@ def run_fold(test_video, cv_videos, models, data_dir, train_videos=None, holdout
             command = spec['train']
             if spec.get('annotated_negatives') and not annotated_negatives:
                 command = [*command, '--no-annotated-hard-negatives']
-            entry['train_seconds'] = round(run(command, train_env, log), 1)
+            entry['train_seconds'] = round(run(command, {**train_env, **spec.get('env', {})}, log), 1)
         save()
-        entry['predict_seconds'] = round(sum(run(step, test_env, log) for step in spec['predict']), 1)
+        entry['predict_seconds'] = round(sum(run(step, {**test_env, **spec.get('env', {})}, log)
+                                             for step in spec['predict']), 1)
         if not (folder / predictions).is_file():
             raise RuntimeError(f'{name} did not write {predictions}')
         entry['predictions'] = str(predictions)  # written last: marks the model finished

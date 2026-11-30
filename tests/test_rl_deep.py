@@ -424,6 +424,63 @@ class DecisionTransformerDataTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
 
+    def test_early_stopping_keeps_the_weights_of_the_lowest_validation_loss(self):
+        root = Path(__file__).resolve().parents[1]
+        code = dedent('''
+            import numpy as np
+
+            from models.rl_deep.dt import DecisionTransformerAgent, DTConfig
+            from models.rl_fqi.mdp import Reward
+            from tests.test_rl_deep import synthetic_videos
+
+            videos = synthetic_videos(2, steps=1600)
+            # A high learning rate and no regularisation, so the validation loss rises early.
+            config = DTConfig(context_steps=16, token_width=32, heads=2, blocks=1, updates=6000, batch=16,
+                              warmup_updates=20, near_steps=40, dropout=0, weight_decay=0, learning_rate=3e-3,
+                              lr_schedule='constant', early_stop_patience=2)
+            agent = DecisionTransformerAgent(config, Reward(), ['a', 'b', 'c']).fit(videos[:1], validation=videos[1:])
+            stop = agent.early_stop
+            assert stop['validation_videos'] == [videos[1].name]
+            last = agent.history[-1]['update']
+            assert last < 6000 and last - stop['best_update'] == 500, (stop, last)
+            losses = {row['update']: row['validation_loss'] for row in agent.history}
+            assert stop['best_validation_loss'] == min(losses.values()) == losses[stop['best_update']]
+
+            # The saved model is the one with the kept weights.
+            restored = DecisionTransformerAgent.from_state(agent.state())
+            a1, d1 = restored.rollout(videos[1].obs[:300])
+            a2, d2 = agent.rollout(videos[1].obs[:300])
+            np.testing.assert_allclose(d1, d2, atol=1e-5)
+        ''')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root,
+                                env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
+    def test_five_frame_steps_keep_step_rules_in_seconds(self):
+        root = Path(__file__).resolve().parents[1]
+        code = dedent('''
+            import numpy as np
+
+            from models.rl_deep.dt import DecisionTransformerAgent, DTConfig, bout_length_weights, short_pause_mask
+            from models.rl_fqi.mdp import STEP, STEP_SCALE, Reward, step_labels
+
+            assert (STEP, STEP_SCALE) == (5, 3)
+            # A 1 s pause (6 steps) between two bouts is short (at most 2 s); a 3 s pause (18 steps) is not.
+            labels = np.r_[np.ones(30), np.zeros(6), np.ones(30), np.zeros(18), np.ones(30)]
+            mask = short_pause_mask(labels)
+            assert mask[30:36].all() and not mask[66:84].any()
+            # Bouts shorter than 2 s (12 steps) weigh as a 2 s bout.
+            weights = bout_length_weights([np.r_[np.zeros(5), np.ones(3), np.zeros(5), np.ones(12), np.zeros(5)]], 1)[0]
+            np.testing.assert_allclose(weights[5:8], weights[13])
+            assert len(step_labels([(0, 29)], 30)) == 6
+        ''')
+        result = subprocess.run([sys.executable, '-c', code], cwd=root,
+                                env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu',
+                                     'CIRCLING_RL_STEP': '5'},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-4000:])
+
     def test_monitored_loss_curve_is_logged_without_changing_training(self):
         root = Path(__file__).resolve().parents[1]
         code = dedent('''

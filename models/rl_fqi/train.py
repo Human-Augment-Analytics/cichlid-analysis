@@ -14,6 +14,7 @@ agents in models/rl_deep.
 import argparse
 import dataclasses
 import json
+import random
 import time
 from pathlib import Path
 
@@ -37,6 +38,8 @@ NAMES = {'pair': 'rl_fqi_pose_pair', 'pairturns': 'rl_fqi_turns', 'pairturnslive
 # (frame-F1 + F1@50) / 2 from 0.794 to 0.694, so FQI trains without it. It raised DDPG's from 0.747 to 0.778,
 # so the deep agents keep Reward()'s default of 10.
 FQI_REWARD = Reward(mismatch_cost=0.0)
+# Seed of the validation-video choice for early stopping (fixed in advance, as for the holdout).
+VALIDATION_SEED = 42
 METRICS = ('frame_precision', 'frame_recall', 'frame_f1', 'f1@10', 'f1@25', 'f1@50', 'edit_score')
 MDP_TEXT = ('The agent labels each 15-frame step as circling or not. Its input is a {window}-frame look-ahead '
             'window of step features (the step and the next ones) and its previous label (mode: is a span open). '
@@ -164,16 +167,27 @@ def run_training(name, algorithm, title, method, feature, make_agent, config, re
         (output_dir / 'oof_metrics.json').write_text(json.dumps(report, indent=2) + '\n')
         write_report(output_dir, f'{title}, {feature} (OOF only)', report)
         return report
-    print(f'Final fit on {[v.name for v in videos]}', flush=True)
     agent = make_agent(columns)
+    validation = []
+    if getattr(config, 'early_stop_patience', 0) > 0:
+        # Early stopping: one training video, chosen by a fixed seed, is held out as the validation video.
+        if len(videos) < 2:
+            raise SystemExit('early stopping needs at least 2 training videos')
+        name = random.Random(VALIDATION_SEED).choice(sorted(v.name for v in videos))
+        validation = [v for v in videos if v.name == name]
+        videos = [v for v in videos if v.name != name]
+        report['validation_videos'] = [name]
+    print(f'Final fit on {[v.name for v in videos]}', flush=True)
     monitor = monitor_videos(feature, columns, annotated_negatives, agent)
-    agent = agent.fit(prepare(videos), monitor=monitor) if monitor else agent.fit(prepare(videos))
+    extra = {key: value for key, value in (('monitor', monitor), ('validation', validation)) if value}
+    agent = agent.fit(prepare(videos), **extra)
     joblib.dump({'agent': agent.state(), 'algorithm': algorithm, 'feature_set': feature,
-                 'videos': report['videos']}, output_dir / 'model.joblib')
+                 'videos': [v.name for v in videos]}, output_dir / 'model.joblib')
     rows = [evaluate(agent, v) for v in videos]
     report['in_sample'] = {'videos': rows, 'mean': summary(rows)}
     report['history'] = agent.history
     report['monitor_videos'] = [v.name for v in monitor]
+    report['early_stop'] = getattr(agent, 'early_stop', None)
     write_training_curve(output_dir, agent.history, [v.name for v in monitor])
     report['train_seconds'] = round(time.time() - started, 1)
     (output_dir / 'metrics.json').write_text(json.dumps(report, indent=2) + '\n')
@@ -215,7 +229,8 @@ def write_training_curve(output_dir, history, monitor):
     labels = {'loss': 'training batches (running mean, dropout on)',
               'train_eval_loss': 'training videos (fixed windows)',
               'heldout_loss': f'held-out {", ".join(monitor)} (fixed windows)',
-              'heldout_clean_loss': f'held-out {", ".join(monitor)}, annotation variant only'}
+              'heldout_clean_loss': f'held-out {", ".join(monitor)}, annotation variant only',
+              'validation_loss': 'validation video (early stopping)'}
     for key, label in labels.items():
         if any(row.get(key) is not None for row in rows):
             axis.plot(updates, [row.get(key) for row in rows], label=label, linewidth=1.5)

@@ -88,7 +88,7 @@ def step_observations(workdir, video, feature, meta, frame_count, data_dir=DATA_
         extra, names = cv_steps(video, groups, len(obs), data_dir)
         return np.hstack([obs, extra]), columns + names
     signature = _signature(video, feature, frame_count, data_dir)
-    path = CACHE_DIR / f'{video}_{feature}.npz'
+    path = CACHE_DIR / f'{video}_{feature}{"" if STEP == 15 else f"_step{STEP}"}.npz'
     info = path.with_suffix('.json')
     if path.exists() and info.exists() and json.loads(info.read_text()) == signature:
         saved = np.load(path, allow_pickle=False)

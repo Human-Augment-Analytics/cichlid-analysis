@@ -74,7 +74,7 @@ import numpy as np
 from models.rl_deep.base import DeepAgent, device
 from models.rl_deep.env import normalized
 from models.rl_fqi.augment import mirror_map, swap_copy_features, swap_copy_plan, symmetric_features, symmetric_plan
-from models.rl_fqi.mdp import STEP, Reward, action_spans, rewards
+from models.rl_fqi.mdp import STEP, STEP_SCALE, Reward, action_spans, rewards
 
 
 @dataclass
@@ -118,6 +118,9 @@ class DTConfig:
     swap_copy_features: int = 0  # 1 appends the fish-swapped values that are not already columns (augment.swap_copy_plan).
     lr_schedule: str = 'cosine'  # 'cosine': decay to 0.1x over all updates; 'constant': warmup, then the peak rate.
     eval_every: int = 0  # > 0: full-video F1@50 on the monitored videos every this many updates (logged only).
+    # > 0: early stopping. The loss on the validation videos (fit's ``validation``) is checked every 250 updates;
+    # training stops after this many checks without a new lowest value and keeps the weights of the lowest one.
+    early_stop_patience: int = 0
 
 
 def moments(arrays):
@@ -152,7 +155,7 @@ def short_pause_mask(labels):
     first, last = runs(labels >= 0.5)
     mask = np.zeros(len(labels), dtype=bool)
     for start, stop in zip(last[:-1] + 1, first[1:]):
-        if stop - start <= 4:  # Four 0.5 s steps.
+        if stop - start <= 4 * STEP_SCALE:  # 2 s.
             mask[start:stop] = True
     return mask
 
@@ -175,7 +178,7 @@ def bout_length_weights(labels_by_video, power):
         for start, end in zip(first, last):
             length = int(end - start + 1)
             # Keep bouts of one or two borderline steps from dominating a training batch.
-            weight = max(length, 4) ** -power
+            weight = max(length, 4 * STEP_SCALE) ** -power  # 2 s
             weights[start:end + 1] = weight
             circling_count += length
             circling_weight += length * weight
@@ -218,18 +221,20 @@ def corrupted_actions(expert, noise, rng, reviewed=None):
     for s, e in zip(first, last):
         if rng.random() < 0.3 * noise:
             continue  # missed span
-        s2, e2 = np.rint([s, e] + rng.normal(0, 8 * noise, 2)).astype(int)
+        # Step counts below are in 0.5 s steps, times STEP_SCALE for shorter steps.
+        s2, e2 = np.rint([s, e] + rng.normal(0, 8 * STEP_SCALE * noise, 2)).astype(int)
         s2, e2 = max(0, s2), min(steps - 1, e2)
         if e2 < s2:
             continue
         out[s2:e2 + 1] = 1
-        if e2 - s2 >= 5 and rng.random() < 0.3 * noise:
-            gap = int(rng.integers(1, min(4, (e2 - s2) // 3) + 1))
+        if e2 - s2 >= 5 * STEP_SCALE and rng.random() < 0.3 * noise:
+            gap = int(rng.integers(1, min(4 * STEP_SCALE, (e2 - s2) // 3) + 1))
             at = int(rng.integers(s2 + 1, e2 - gap + 1))
             out[at:at + gap] = 0
     candidates = np.flatnonzero(reviewed) if reviewed is not None else np.empty(0, dtype=np.int64)
     for _ in range(rng.poisson(noise * max(len(first), 1))):
-        length = max(1, int(rng.choice(lengths) * rng.uniform(0.2, 1.0))) if len(lengths) else int(rng.integers(5, 40))
+        length = (max(1, int(rng.choice(lengths) * rng.uniform(0.2, 1.0))) if len(lengths)
+                  else int(rng.integers(5 * STEP_SCALE, 40 * STEP_SCALE)))
         start = int(rng.choice(candidates)) if len(candidates) and rng.random() < 0.5 else int(rng.integers(steps))
         out[start:min(steps, start + length)] = 1
     return out
@@ -458,9 +463,10 @@ class DecisionTransformerAgent(DeepAgent):
             out.append((actions, previous, returns))
         return out
 
-    def fit(self, videos, monitor=None):
+    def fit(self, videos, monitor=None, validation=None):
         """Train on ``videos``. ``monitor``: held-out videos whose loss is logged next to the training loss (both on
-        fixed windows in eval mode, every 250 updates). It is never used to select or stop anything."""
+        fixed windows in eval mode, every 250 updates). It is never used to select or stop anything.
+        ``validation``: videos (not in ``videos``) whose loss stops training when ``early_stop_patience`` > 0."""
         import torch
 
         cfg, dev = self.config, device()
@@ -504,15 +510,27 @@ class DecisionTransformerAgent(DeepAgent):
         # Fixed check windows, drawn with the training sampler from their own generator (so the training draws
         # do not change), for the training videos and for the monitored videos.
         checks = {}
-        if monitor:
+        count = 4 * cfg.batch
+
+        def held_out(key, held, seed):
+            data = self.window_set(held, [self.inputs(v.obs) for v in held],
+                                   self.trajectories(held, np.random.default_rng(seed)))
+            if int(data['lengths'].min()) < context:
+                raise ValueError(f'{[v.name for v in held]} are shorter than the {context}-step context')
+            checks[key] = (data, self.sample_windows(data, count, context, np.random.default_rng(seed + 1)))
+
+        if monitor or validation:
             check_rng = np.random.default_rng(cfg.seed + 7)
-            count = 4 * cfg.batch
             checks['train_eval_loss'] = (train_set, self.sample_windows(train_set, count, context, check_rng))
+        if monitor:
             monitor_set = self.window_set(monitor, [self.inputs(v.obs) for v in monitor],
                                           self.trajectories(monitor, np.random.default_rng(cfg.seed + 11)))
             if int(monitor_set['lengths'].min()) < context:
                 raise ValueError(f'monitored videos are shorter than the {context}-step context')
             checks['heldout_loss'] = (monitor_set, self.sample_windows(monitor_set, count, context, check_rng))
+        stopping = bool(validation) and cfg.early_stop_patience > 0
+        if stopping:
+            held_out('validation_loss', validation, cfg.seed + 13)
 
         def check_losses():
             """Loss on the check windows: their sampled label variants, and the annotation alone (variant 0, the
@@ -548,10 +566,17 @@ class DecisionTransformerAgent(DeepAgent):
             1.0 if cfg.lr_schedule == 'constant' else 0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * min(1.0, u / cfg.updates)))))
         print(f'Decision Transformer: {cfg.updates} updates of {cfg.batch} x {context} steps, '
               f'{cfg.variants} trajectories per video ({cfg.return_conditioning} returns)', flush=True)
-        if checks:
+        if monitor:
             print(f'  loss curve: training videos vs held-out {[v.name for v in monitor]}, '
                   f'{4 * cfg.batch} fixed windows each (logged only)', flush=True)
+        if checks:
             self.history.append({'update': 0, 'loss': None, 'accuracy': None, 'seconds': 0.0, **check_losses()})
+        best = None
+        if stopping:
+            print(f'  early stopping on validation {[v.name for v in validation]}: stop after '
+                  f'{cfg.early_stop_patience} checks (of 250 updates) without a new lowest validation loss', flush=True)
+            best = {'update': 0, 'loss': self.history[-1]['validation_loss'],
+                    'state': {k: v.detach().clone() for k, v in net.state_dict().items()}}
         net.train()
         started, losses, hits = time.time(), [], []
         for update in range(cfg.updates):
@@ -572,12 +597,27 @@ class DecisionTransformerAgent(DeepAgent):
                     print(f'  update {update + 1}: held-out F1@50 {row["heldout_f1@50"]:.3f}, frame-F1 '
                           f'{row["heldout_frame_f1"]:.3f}', flush=True)
                 self.history.append(row)
-                if (update + 1) % 1000 == 0 or update + 1 == cfg.updates:
+                stop = False
+                if best is not None:
+                    if row['validation_loss'] < best['loss']:
+                        best = {'update': update + 1, 'loss': row['validation_loss'],
+                                'state': {k: v.detach().clone() for k, v in net.state_dict().items()}}
+                    stop = update + 1 - best['update'] >= 250 * cfg.early_stop_patience
+                if stop or (update + 1) % 1000 == 0 or update + 1 == cfg.updates:
                     curve = ''.join(f', {key.replace("_", " ")} {row[key]:.4f}' for key in row
                                     if key.endswith('_loss'))
                     print(f'  update {update + 1}/{cfg.updates}: loss {row["loss"]:.4f}{curve}, accuracy '
                           f'{row["accuracy"]:.4f} ({row["seconds"]:.0f} s)', flush=True)
                 losses, hits = [], []
+                if stop:
+                    break
+        if best is not None:
+            net.load_state_dict(best['state'])
+            self.early_stop = {'best_update': best['update'], 'best_validation_loss': best['loss'],
+                               'last_update': self.history[-1]['update'],
+                               'validation_videos': [v.name for v in validation]}
+            print(f'  kept the weights of update {best["update"]} (validation loss {best["loss"]:.4f}); '
+                  f'trained {self.history[-1]["update"]} updates', flush=True)
         net.eval()
         return self
 
