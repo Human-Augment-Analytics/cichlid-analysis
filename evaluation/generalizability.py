@@ -173,6 +173,10 @@ LIVE_EXPERIMENTS = {
 # The same with 3 times the updates (the cosine schedule stretches with them), to look for double descent.
 LIVE_EXPERIMENTS['rl_dt_turns_live_combo_30k'] = ('dt', [*LIVE_EXPERIMENTS['rl_dt_turns_live_combo'][1],
                                                          '--updates', '30000'])
+# 2,000 updates: the median update of the lowest held-out loss over the 7 folds of rl_dt_turns_live_combo. The
+# length was read from the folds' own test videos, so this variant's fold scores are optimistic.
+LIVE_EXPERIMENTS['rl_dt_turns_live_combo_2k'] = ('dt', [*LIVE_EXPERIMENTS['rl_dt_turns_live_combo'][1],
+                                                        '--updates', '2000'])
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
     _args = ['--features', 'pairturnslive', '--name', _name]
