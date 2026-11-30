@@ -76,3 +76,41 @@ about 80 min, so both together take about 2 hours of GPU time.
 Do not choose the run length from this held-out loss: it rose while F1@50 also rose. Use the variant-0 loss or
 rollout F1@50 instead. Measure it on a validation video taken out of the training videos, not on the fold's test
 video.
+
+## Result of the test (2026-11-30, Modal batch `dt-double-descent`)
+
+Fold 0031_vid, one seed per model. Constant learning rate 3e-4 after 500 warmup updates, no weight decay, no
+dropout, mirror copy only (no transformed copies), 200,000 updates. Full-video scores on the test video every
+10,000 updates. Figure: `dd_0031_curves.png`.
+
+| | base (0.72M parameters) | large (4.99M parameters) |
+|---|---|---|
+| Training time on one L40S | 21 min | 56 min |
+| Training loss, all label copies, at the end | 0.0024 | 0.0015 |
+| Training loss, annotation copy only, at the end | 0.0005 | 0.0001 |
+| Lowest held-out loss (update) | 0.030 (1,000) | 0.031 (500) |
+| Held-out loss at the end | 0.096 | 0.095 |
+| Held-out F1@50, mean of the 20 checks (sd) | 0.697 (0.034) | 0.680 (0.060) |
+| Highest held-out F1@50 (update) | 0.743 (30,000) | 0.759 (120,000) |
+| Held-out F1@50 at the end | 0.620 | 0.673 |
+
+**No double descent in 200,000 updates for either model.**
+
+- **The models now fit the training data almost exactly.** On the annotation copy the training loss falls to
+  0.0005 (base) and 0.0001 (large), so the condition from Finding 1 is met.
+- **The held-out loss has one minimum only.** It is lowest before update 1,000 and then rises to about 0.095. It
+  levels off after about 100,000 updates but does not fall again. The annotation-copy-only held-out loss behaves
+  the same way.
+- **Held-out F1@50 does not rise a second time.** For the base model it stays between 0.70 and 0.74 up to update
+  150,000, then falls to 0.62–0.68. For the large model it moves between 0.63 and 0.76 with no trend, and once
+  drops to 0.47 (update 160,000). The larger model is not better.
+- **For comparison, the regularised runs (weight decay, dropout, 2 transformed copies, cosine schedule) did better:**
+  F1@50 0.586 at 10,000 updates and 0.757 at 30,000. The highest unregularised scores (0.74–0.76) are of the same
+  size, but they are single points in a noisy series.
+
+**Limits.** One fold and one seed. With checks only every 10,000 updates, a short dip is not visible. Double
+descent can need more label noise or longer training than was tested here.
+
+**Consequence.** Longer training does not help this model. The regularised 30,000-update run scored higher on
+this fold than the 10,000-update one, but that is one seed. Check it with more seeds or on all 7 folds before
+changing the default run length.
