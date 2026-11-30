@@ -20,6 +20,8 @@ DATA_DIR="${DATA_DIR:-$HOME/scratch/cichlid-data}"
 read -r -a ALIASES <<< "${ALIASES:-}"
 MODEL_ARGS=()
 if [[ -n "${MODELS:-}" ]]; then read -r -a MODEL_LIST <<< "$MODELS"; MODEL_ARGS=(--models "${MODEL_LIST[@]}"); fi
+# FOLDS_DIR: write these folds to another folder, so this array cannot race another one on fold.json.
+if [[ -n "${FOLDS_DIR:-}" ]]; then MODEL_ARGS+=(--folds-dir "$FOLDS_DIR"); fi
 
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 # Fail before training rather than let ActionFormer fall back to CPU.
