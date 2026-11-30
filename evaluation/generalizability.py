@@ -100,6 +100,17 @@ MODELS = {
                   '--name', 'rl_fqi_turns_jitter30'],
         'annotated_negatives': True,
         'predict': [['-m', 'models.rl_fqi.predict', '--features', 'pairturns', '--name', 'rl_fqi_turns_jitter30']]},
+    # Live Decision Transformer (causal pairturnslive, 8-step look-ahead; Codex loop iteration 10) with mirrored and
+    # fish-swapped training copies and the empty-interval filter: the untuned setting of outputs/rl_selection/augtune.
+    'rl_dt_turns_live_swap': {
+        'prepare': ['pair'],
+        'train': ['-m', 'models.rl_deep.train', '--algorithm', 'dt', '--features', 'pairturnslive', '--skip-oof',
+                  '--mirror', '--empty-margin', '290', '--background-share', '0.05', '--background-chunk', '60',
+                  '--augment-copies', '1', '--augment-swap', '1', '--window-steps', '8', '--bout-open-margin', '0.7',
+                  '--mirror-inference', '1', '--bout-length-loss-power', '1', '--name', 'rl_dt_turns_live_swap'],
+        'annotated_negatives': True,
+        'predict': [['-m', 'models.rl_deep.predict', '--algorithm', 'dt', '--features', 'pairturnslive',
+                     '--name', 'rl_dt_turns_live_swap']]},
     # The same decision process learned with PPO, DDPG and a Decision Transformer (models/rl_deep); a GPU is used
     # if present.
     **{f'rl_{algorithm}_{suffix}': {
