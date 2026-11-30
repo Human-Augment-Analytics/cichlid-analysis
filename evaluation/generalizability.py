@@ -145,6 +145,39 @@ for _name, _algorithm, _feature, _flags in (
     }
 
 
+_LIVE_AUGMENT = ['--mirror', '--empty-margin', '290', '--background-share', '0.05', '--background-chunk', '60']
+_SWAP_AUGMENT = ['--augment-copies', '1', '--augment-swap', '1']
+_LIVE_DT = ['--window-steps', '8', '--bout-open-margin', '0.7', '--mirror-inference', '1',
+            '--bout-length-loss-power', '1']
+_TUNED_LIVE_DT = ['--window-steps', '8', '--bout-open-margin', '1.0', '--mirror-inference', '1',
+                  '--bout-length-loss-power', '1', '--learning-rate', '6e-4', '--updates', '15000']
+LIVE_EXPERIMENTS = {
+    'rl_fqi_turns_live_filtered': ('fqi', _LIVE_AUGMENT),
+    'rl_fqi_turns_live_swap': ('fqi', [*_LIVE_AUGMENT, *_SWAP_AUGMENT]),
+    'rl_dt_turns_live_filtered': ('dt', [*_LIVE_AUGMENT, *_LIVE_DT]),
+    'rl_dt_turns_live_swap_nooverlap': ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT,
+                                             '--mismatch-rule', 'no_overlap']),
+    'rl_dt_turns_live_swapcopy': ('dt', [*_LIVE_AUGMENT, *_LIVE_DT, '--swap-copy-features', '1']),
+    'rl_dt_turns_live_hp01': ('dt', [*_TUNED_LIVE_DT, '--token-width', '128', '--blocks', '4',
+                                    '--dropout', '0.2', '--context-steps', '64', '--mirror', '--empty-margin', '290',
+                                    '--background-share', '0.15', '--background-chunk', '60', *_SWAP_AUGMENT]),
+    'rl_dt_turns_live_hp06': ('dt', [*_TUNED_LIVE_DT, '--token-width', '192', '--blocks', '3',
+                                    '--dropout', '0.3', '--context-steps', '96', '--mirror', '--empty-margin', '290',
+                                    '--background-share', '0.15', '--background-chunk', '60', *_SWAP_AUGMENT]),
+}
+for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
+    _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
+    _args = ['--features', 'pairturnslive', '--name', _name]
+    if _algorithm == 'dt':
+        _args += ['--algorithm', 'dt']
+    MODELS[_name] = {
+        'prepare': ['pair'],
+        'train': ['-m', f'{_module}.train', *_args, '--skip-oof', *_flags],
+        'annotated_negatives': True,
+        'predict': [['-m', f'{_module}.predict', *_args]],
+    }
+
+
 def annotated_videos():
     from evaluation.evaluate import read_ground_truth
 

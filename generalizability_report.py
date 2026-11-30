@@ -172,6 +172,8 @@ def _(cv_videos, folds, holdout, metrics):
 
         - **Modal.** Uses the same seven test videos. The reinforcement-learning rows include Boosted
           Fitted Q-Iteration, Neural Fitted Q-Iteration, PPO, DDPG and Decision Transformer variants.
+          Some live configurations were selected in earlier experiments using videos from this fold pool.
+          Their fold averages describe performance on that pool. The final test uses the separate holdout.
         - **fold run.** `evaluation/generalizability.py` as a Slurm array on PACE.
           `reviewed_negatives` is the setting `fold.json` records for each model (`unknown` when
           the record predates it). The current `xgboost_*` train CLIs add the reviewed negatives by

@@ -107,7 +107,7 @@ def run_batch(batch, stages, lanes):
 
 @app.local_entrypoint()
 def main(batch: str = '', models: str = '', phase: str = 'all', test: str = ''):
-    from evaluation.generalizability import GENERALIZABILITY_DIR, MODELS, split_videos
+    from evaluation.generalizability import GENERALIZABILITY_DIR, LIVE_EXPERIMENTS, MODELS, split_videos
 
     batch = batch or datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
     holdout, cv = split_videos()
@@ -127,6 +127,8 @@ def main(batch: str = '', models: str = '', phase: str = 'all', test: str = ''):
             lane = name.split('_')[1] if name.startswith('rl_') else 'actionformer'
         else:
             lane = 'fqi' if name.startswith('rl_fqi_') else 'frame'
+        if name in LIVE_EXPERIMENTS:
+            lane = name
         lanes.setdefault(lane, (use_gpu, []))[1].append(name)
     stages = [(stage, videos) for stage, videos in (('folds', [test] if test else cv), ('holdout', [holdout]))
               if phase in ('all', stage)]

@@ -29,7 +29,8 @@ from models.rl_fqi.features import describe, step_observations
 from models.rl_fqi.fqi import BoostedFQI, Config, Video
 from models.rl_fqi.mdp import STEP, Reward
 
-NAMES = {'pair': 'rl_fqi_pose_pair', 'pairturns': 'rl_fqi_turns', 'pairmotion': 'rl_fqi_pairmotion',
+NAMES = {'pair': 'rl_fqi_pose_pair', 'pairturns': 'rl_fqi_turns', 'pairturnslive': 'rl_fqi_turns_live',
+         'pairmotion': 'rl_fqi_pairmotion',
          'pairemb': 'rl_fqi_dinov2', 'pairvmae': 'rl_fqi_videomae', 'pairturnsvmae': 'rl_fqi_turns_videomae',
          'pairmotionemb': 'rl_fqi_pairmotion_dinov2', 'pairmotionvmae': 'rl_fqi_pairmotion_videomae'}
 # Ablation on fold 1's training videos (video-level OOF, 2026-11-28): the IoU mismatch penalty lowered FQI's
