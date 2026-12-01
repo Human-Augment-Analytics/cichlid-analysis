@@ -1,9 +1,10 @@
 """Experiment: Farneback optical flow computed over SAM 2 masks.
 
-Given a SAM 2 segmentation output directory (centroids.csv + masks saved OR
-the resized JPEG dir), compute per-frame Farneback flow between consecutive
-frames and aggregate the flow INSIDE each per-object mask.  Returns a
-per-frame feature series suitable for downstream span detection.
+Given the original video, per-frame PNG masks (written by
+`sam2_segment_event.py --save-masks`), and `centroids.csv`, computes per-frame
+Farneback flow between consecutive frames and aggregates the flow INSIDE each
+per-object mask.  Returns a per-frame feature series suitable for downstream
+span detection.
 
 Per-frame per-object features:
     mean_u, mean_v     mean flow inside the object mask
@@ -16,21 +17,19 @@ Per-frame per-object features:
 Per-frame PAIR features:
     pair_rot_orb       sum (rx*v - ry*u) over union of masks, about pair midpoint
     pair_rot_omega     normalised
-    pair_distance      |c1 - c2|   (centroid distance in pixels)
+    pair_distance      |c1 - c2|   (centroid distance in downsampled pixels)
 
 Aggregate over the clip:
     direction_sign_majority:  sign-majority of pair_rot_orb (+ => CW)
 
-Reconstructs frames from the SAM 2 overlay JPEGs if they exist; otherwise
-reads from the original video (slower).
-
-Usage
------
-    python sam2_of_features.py \
-        --sam2-dir ../../../outputs/optical-flow/sam2/0007_vid_day05_vid5-v07_d05_evt_0001 \
-        --video ../../ground_truth_annotations/data/0007_vid_day05.mp4 \
+Usage (from the repository root)
+--------------------------------
+    python models/optical-flow/sam2_of_features.py \
+        --video ground_truth_annotations/data/0007_vid_day05.mp4 \
+        --masks-dir outputs/optical-flow/sam2/0007_vid_day05_vid5-v07_d05_evt_0001/masks \
+        --centroids outputs/optical-flow/sam2/0007_vid_day05_vid5-v07_d05_evt_0001/centroids.csv \
         --event-start 20142 --event-end 21044 \
-        --out ../../../outputs/optical-flow/sam2/0007_vid_day05_vid5-v07_d05_evt_0001/of_features.csv
+        --out outputs/optical-flow/sam2/0007_vid_day05_vid5-v07_d05_evt_0001/of_features.csv
 """
 from __future__ import annotations
 
@@ -41,33 +40,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
-
-
-# -----------------------------------------------------------------------------
-# Mask reconstruction from centroids.csv is not possible — we need actual
-# masks.  Our sam2_segment_event.py doesn't save masks by default (only
-# centroids).  We reconstruct masks by RE-RUNNING SAM 2 with --save-masks.
-#
-# For this experiment we take a different shortcut: read the overlay.mp4,
-# which shows the colored masks; we recover per-fish masks by colour.
-# -----------------------------------------------------------------------------
-
-# Colours used in sam2_segment_event.py render_overlay() (first N objects):
-_OBJ_COLORS = [(0, 255, 0), (0, 128, 255), (255, 0, 255),
-               (0, 255, 255), (128, 0, 255), (255, 128, 0)]
-
-
-def _mask_from_colour(frame_bgr: np.ndarray, col_bgr: tuple[int, int, int],
-                      tol: int = 40) -> np.ndarray:
-    """Threshold-based colour mask.  Used only as a fallback when real masks
-    aren't saved; it will fail if the contour-only overlay is drawn at low
-    alpha.  Prefer the --save-masks SAM 2 output.
-    """
-    b, g, r = cv2.split(frame_bgr)
-    cb, cg, cr = col_bgr
-    return ((np.abs(b.astype(int) - cb) < tol)
-            & (np.abs(g.astype(int) - cg) < tol)
-            & (np.abs(r.astype(int) - cr) < tol)).astype(np.uint8) * 255
 
 
 # -----------------------------------------------------------------------------

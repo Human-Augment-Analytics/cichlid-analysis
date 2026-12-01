@@ -28,6 +28,16 @@ from pathlib import Path
 import cv2
 
 
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _safe_path_str(p: Path) -> str:
+    try:
+        return p.resolve().relative_to(REPO).as_posix()
+    except ValueError:
+        return p.name
+
+
 def _load_frame(video: Path, frame_idx: int):
     cap = cv2.VideoCapture(str(video))
     cap.set(cv2.CAP_PROP_POS_FRAMES, int(frame_idx))
@@ -70,7 +80,7 @@ def main():
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
         cv2.imshow('click init (one left-click per fish)', disp)
 
-    def on_mouse(evt, x, y, flags, _param):
+    def on_mouse(evt, x, y, _flags, _param):
         if evt == cv2.EVENT_LBUTTONDOWN:
             points.append([int(x), int(y)])
             labels.append(int(args.label))
@@ -101,7 +111,7 @@ def main():
                 print('no points yet; refusing to save')
                 continue
             payload = dict(
-                video=str(args.video),
+                video=_safe_path_str(args.video),
                 frame=int(args.frame),
                 image_size=[W, H],
                 points=points,

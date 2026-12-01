@@ -24,9 +24,9 @@ Post-processing:
         quantized |turns| >= 1   (i.e., at least one complete circle).
         Events below 1 full turn do not qualify as circling bouts.
 
-Usage
------
-    python sam2_num_turns.py \
+Usage (from the repository root)
+--------------------------------
+    python models/optical-flow/sam2_num_turns.py \
         --centroids <path/to/centroids.csv> \
         --annotations <path/to/GT_csv> \
         --event-id vid5-v07_d05_evt_0001 \
@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -50,7 +51,6 @@ import pandas as pd
 
 def quantize_turns(raw: float) -> float:
     """Apply the 3-tier rounding rule.  Preserves sign of raw."""
-    import math
     sign = 1.0 if raw >= 0 else -1.0
     a = abs(raw)
     i = math.floor(a)

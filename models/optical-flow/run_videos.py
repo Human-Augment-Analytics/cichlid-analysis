@@ -100,7 +100,7 @@ def main():
         with ThreadPoolExecutor(max_workers=args.parallel) as ex:
             futs = [ex.submit(_run_one, v, ann, args.out, extra) for v, ann in jobs]
             for f in as_completed(futs):
-                _ = f.result()
+                f.result()
 
 
 if __name__ == '__main__':

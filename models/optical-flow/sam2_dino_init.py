@@ -8,12 +8,12 @@ The downstream sam2_segment_event.py already supports N init points (one
 object per point).  So this is a drop-in replacement for manually-clicked
 init -- the only difference is the "frame" and "points" come from DINO.
 
-Usage
------
-    python sam2_dino_init.py \
-        --video ../../ground_truth_annotations/data/0007_vid_day05.mp4 \
+Usage (from the repository root)
+--------------------------------
+    python models/optical-flow/sam2_dino_init.py \
+        --video ground_truth_annotations/data/0007_vid_day05.mp4 \
         --frame 20142 \
-        --out ../../../outputs/optical-flow/sam2/vid5-v07_d05_evt_0001_dinoclicks.json
+        --out outputs/optical-flow/sam2/vid5-v07_d05_evt_0001_dinoclicks.json
 
 Flags of interest:
     --prompt "fish"                     text prompt for DINO
@@ -36,6 +36,14 @@ from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
 
 
 DEFAULT_MODEL = 'IDEA-Research/grounding-dino-tiny'
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _safe_path_str(p: Path) -> str:
+    try:
+        return p.resolve().relative_to(REPO).as_posix()
+    except ValueError:
+        return p.name
 
 
 def _load_frame(video: Path, frame_idx: int) -> tuple:
@@ -167,7 +175,7 @@ def main():
         print(f'  #{i + 1}  point={p}  score={s:.3f}')
 
     payload = dict(
-        video=str(args.video),
+        video=_safe_path_str(args.video),
         frame=int(args.frame),
         image_size=[W, H],
         points=points,

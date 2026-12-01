@@ -11,13 +11,13 @@ Also overlays any GT circling events from the annotation CSV on each
 subplot so the predicted features can be visually matched to GT span
 boundaries.
 
-Usage
------
-    python sam2_analyze_centroid_timeseries.py \
-        --centroids ../../../outputs/.../centroids.csv \
-        --annotations ../../ground_truth_annotations/.../csv \
+Usage (from the repository root)
+--------------------------------
+    python models/optical-flow/sam2_analyze_centroid_timeseries.py \
+        --centroids outputs/optical-flow/sam2/<video_stem>_<event_id>/centroids.csv \
+        --annotations ground_truth_annotations/finalized_annotations/circling_annotations_vid0007-day5.csv \
         --event-start 19272 --event-end 21914 \
-        --out ../../../outputs/.../features_timeseries.png
+        --out outputs/optical-flow/sam2/<video_stem>_<event_id>/features_timeseries.png
 """
 from __future__ import annotations
 
@@ -111,6 +111,7 @@ def main():
     plt.tight_layout()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(args.out, dpi=120)
+    plt.close(fig)
     print(f'wrote {args.out}')
     print(f'cumulative turns over window: {cum_turns[-1]:.2f}')
     print(f'GT events overlapping window: {len(gt_in_win)}')

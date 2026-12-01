@@ -16,7 +16,7 @@ each with its own cost / accuracy / annotation profile. You can mix and match de
   sign-majority). No tracker, no GPU, no annotation. 100 % accuracy
   over 658 events.
 - **Method B — Pose turns** on pre-computed per-pair orbital angle.
-  No GPU, no annotation. 99.8 % direction, MAE 0.72 turns / 94 % within 2 turns across 658 events, but *only runs on videos for which a pose parquet already exists*.
+  No GPU, no annotation. 99.8 % direction, MAE 0.45 turns (**0.31** for < 3 turns, **0.46** for 3–6 turns, **0.68** for > 6 turns) / 99.1 % within 2 turns across 658 events, but *only runs on videos for which a pose parquet already exists*.
 - **Method C — SAM 2 masks** (initialised from a single click per fish per
   event *or* from Grounding DINO's zero-shot detection). GPU required;
   gives the cleanest centroids, the cleanest OF features, and the
@@ -60,7 +60,8 @@ The project already has per-video pair-pose parquet files under
 (pair, frame) observation with 29 pre-computed features; the ones we use
 are:
 
-- `orbital_rad` — angle of fish 1 relative to the pair midpoint,
+- `orbital_rad` — direction angle from fish 1 to fish 2 (differs from
+  fish 1's angle around the pair midpoint by a constant `π`),
   bounded `[-π, +π]`. Unwrapping it over an event span and dividing by
   `2π` gives signed turns directly. The sign convention matches Method A
   (positive = CW on screen).
@@ -71,9 +72,22 @@ are:
 - `centroid_distance_px`, `rel_heading_rad`, `bearing_*_rad`,
   `d_heading_*_rad_s`, `qc_n_missing_kp_*` — complementary features.
 
-Because track IDs are sometimes imperfect, a single GT event may span
-several `(TID₁, TID₂)` pair identities. We compute the signed angular
-change over each pair's rows (unwrapped) and sum. See `pose_num_turns.py`.
+Because track IDs are sometimes imperfect, a single GT event may contain
+distant bystander pairs, brief tracker dropouts, and `180°` identity swaps
+between the two circling fish (which shift `orbital_rad` by `±π`). For each
+span `[start, end)`, Method B:
+
+1. Picks the **single closest pair per frame** and applies an adaptive
+   proximity gate (`centroid_distance_px ≤ max(250, 2.2 × span median)`),
+   eliminating bystander pairs and single-fish dropout frames.
+2. Unwraps **`2 · orbital_rad` (`÷ 4π`)**, which is `π`-periodic and
+   therefore invariant to Fish-1 ↔ Fish-2 TrackID swaps as well as ID
+   transitions `(A, B) → (B, C)`.
+3. **Bridges short tracking gaps (`4–45` frames, ≤ 1.5 s)** by estimating how
+   far the pair rotated during the missing frames from their rotation speed
+   in nearby tracked frames, so brief dropouts don't lose turns.
+
+See `pose_num_turns.py`.
 
 ### 1.3 SAM 2 masks (Method C)
 
@@ -112,7 +126,7 @@ direction even when its quantized magnitude is 0.
 | output | Method A (OF) | Method B (Pose) | Method C (SAM 2) |
 |---|---|---|---|
 | **Rotation direction** | ✅ 100 % (658/658) | ✅ 99.8 % (657/658) | ✅ 100 % on small sample |
-| **Number of turns** | — (under-counts 5-10×) | ✅ MAE 0.72, 94 % within 2 | ✅ MAE ~0 on small sample |
+| **Number of turns** | — (under-counts 5-10×) | ✅ MAE 0.45 (< 3: 0.31, 3–6: 0.46, > 6: 0.68), 99.1 % within 2 | ✅ MAE ~0 on small sample |
 | **Span start / end** | mAP = 0.63 over tIoUs {0.1, 0.3, 0.5, 0.7} | ⚠️ not yet | 🚧 TODO via OF-on-masks → TAL |
 | **Dense per-frame features for TAL** | — | — | ✅ via `sam2_of_features.py` |
 
@@ -127,11 +141,11 @@ Scored on the full 8-video, 658-event GT set.
 |---|---|---|---|
 | **A — Optical Flow (Farneback) + sign-majority** | **none** | **~45 s / event** (CPU) | **658 / 658 = 100 %** |
 | **B — Pose + sign of raw turns** | none | ~10 ms / event | 657 / 658 = **99.8 %** |
-| **C — SAM 2 centroid unwrap + sign** | 2 clicks / event *or* DINO | 3-20 min / event (GPU) | 5 / 5 test cases = **100 %** |
+| **C — SAM 2 centroid unwrap + sign** | 2 clicks / event *or* DINO | 3-20 min / event (GPU) | 6 / 6 test cases = **100 %** |
 
-The single pose-direction error (`vid0028 evt_0030`) was manually
-verified as a genuine pose-tracker mistake (GT CCW 1.0, pose +0.85 CW).
-Method A got that one correct.
+The single pose-direction error (`vid0037 evt_0084`) occurs on a brief
+1-turn fragmented event (GT CCW 1.0, pose +0.18 CW). Method A got that
+one correct.
 
 Full OF numbers (per-video + confusion matrix) are in
 `outputs/optical-flow/direction_only/all_videos_metrics.json`.
@@ -140,27 +154,36 @@ Full OF numbers (per-video + confusion matrix) are in
 
 #### Method B (Pose) — full dataset
 
-658 events across 8 videos, after pair-pooled unwrap + quantization rule:
+658 events across 8 videos, after closest-pair proximity gating + swap-invariant `2·orbital_rad` unwrap + short-gap bridging + quantization rule:
 
 | metric | value |
 |---|---|
 | direction correct | 657 / 658 = **99.8 %** |
-| exact quantized match | 34.8 % |
-| within 0.5 turns | 67.5 % |
-| within 1 turn | 83.4 % |
-| within 2 turns | **93.9 %** |
-| **MAE  (quantized)** | **0.72 turns** |
-| **RMSE (quantized)** | **1.21 turns** |
-| mean bias | −0.28 turns (systematic slight under-count) |
+| exact match | **41.8 %** |
+| within 0.5 turns | **79.0 %** |
+| within 1 turn | **93.3 %** |
+| within 2 turns | **99.1 %** |
+| **MAE** | **0.45 turns** |
+| **MAE  (< 3 GT turns, n = 295)** | **0.31 turns** |
+| **MAE  (3–6 GT turns, n = 210)** | **0.46 turns** |
+| **MAE  (> 6 GT turns, n = 153)** | **0.68 turns** |
+| **RMSE** | **0.67 turns** |
 | compute per event | **~10 ms** |
 | annotation | **zero** |
 
-Error floor is dominated by ~20-30 events with heavy
-pair-identity-swap activity (`n_episodes` or `n_pairs > 15`); on those
-events the pose tracker fragmented so badly that no post-processing
-recovers the missing turns.
+Stratified breakdown by ground-truth turn count (`< 3`, `3–6`, and `> 6` turns):
 
-Per-video breakdown is in `outputs/optical-flow/pose/summary.txt`.
+| GT turn stratum | events | direction correct | exact match | within 0.5 | within 1 | within 2 | **MAE** | RMSE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **< 3 turns** | 295 (44.8 %) | 99.7 % (294/295) | 50.5 % | 89.2 % | 98.3 % | 100.0 % | **0.31 turns** | 0.48 turns |
+| **3–6 turns** | 210 (31.9 %) | 100.0 % (210/210) | 39.0 % | 77.1 % | 92.9 % | 99.5 % | **0.46 turns** | 0.67 turns |
+| **> 6 turns** | 153 (23.3 %) | 100.0 % (153/153) | 28.8 % | 62.1 % | 84.3 % | 96.7 % | **0.68 turns** | 0.95 turns |
+
+Across all 658 events, 652 fall within 2 turns of GT (worst residual error is −3.5 turns on multi-hundred-frame bouts with prolonged co-detection loss).
+
+Consolidated predictions and per-video / turn-stratified summaries are in
+`outputs/optical-flow/num-turns/all_videos_num_turns.csv` and
+`outputs/optical-flow/num-turns/summary.txt`.
 
 #### Method C (SAM 2) — spot-validation vs Method B on the same events
 
@@ -177,18 +200,20 @@ On the three test events, all three methods agree with GT exactly after
 quantization. Raw SAM 2 and raw pose numbers match to the second
 decimal — same math applied to the same physical centroid trajectory.
 
-Hand-clicked SAM 2 on two **high-fragmentation** events where pose fell
-short:
+Hand-clicked SAM 2 (`sam2.1_hiera_tiny` @ 360 px) on the highest-error
+**high-fragmentation** events where Method B pose falls short:
 
-| event | GT | Pose (fragmented) | **SAM 2** |
-|---|---|---|---|
-| vid0037 evt_0098 (1633 fr, CW 12) | 12 | 5.0 (Δ −7.0) | **10.0 (Δ −2.0)** |
-| vid0031 evt_0005 (1290 fr, CCW 10) | 10 | 5.5 (Δ −4.5) | **9.5 (Δ −0.5)** |
+| event | GT | Method B pose | **Method C SAM 2 (clicks)** | pose fragmentation |
+|---|---|---|---|---|
+| vid0007-day6 evt_0025 (1963 fr, CW 18.5) | 18.5 | 15.0 (Δ −3.5) | **19.5 (Δ +1.0)** (raw 19.52) | 33 pairs / 31 episodes |
+| vid0007-day6 evt_0061 (2183 fr, CCW 16.0) | 16.0 | 13.0 (Δ −3.0) | **16.0 (Δ 0.0)** (raw −16.06) | 66 pairs / 50 episodes |
+| vid0031 evt_0005 (1290 fr, CCW 10.0) | 10.0 | 8.5 (Δ −1.5) | **9.5 (Δ −0.5)** (raw −9.79) | 16 pairs / 16 episodes |
 
-SAM 2 closed most of the gap on both. On vid0031 evt_0005 the raw SAM 2
-number was 9.79 — within 0.2 turns of GT. This confirms that the Method B
-MAE floor is a pose-tracker limitation, and that SAM 2 can serve as a
-**fallback** when pose fragments badly.
+SAM 2 recovers the missing turns on all three fragmented bouts — matching
+GT to within 0.06 raw turns across 2,183 frames on `evt_0061` (where the
+pose tracker split into 66 pair IDs) and cutting the worst dataset error
+on `evt_0025` from 3.5 turns down to 1.0, confirming that SAM 2 serves
+as a reliable fallback whenever pose tracking fragments heavily.
 
 Method C cost per event scales with VRAM (see Section 7.3): with CPU
 offload on a low-VRAM card, long events can take 5-20 min each because
@@ -260,7 +285,7 @@ exists?          for SAM 2?
 │  event   │    │  min /   │      │  event   │
 │  99.8 %  │    │  event   │      │  100 %   │
 │  MAE     │    │  MAE ~0  │      │  dir     │
-│  0.72    │    │          │      │  (no     │
+│  0.45    │    │          │      │  (no     │
 │          │    │          │      │  turns)  │
 └──────────┘    └──────────┘      └──────────┘
                                        OR
@@ -295,7 +320,7 @@ models/optical-flow/
 
   # --- Method B: Pose turns ---
   pose_num_turns.py       # orbital_rad unwrap -> direction + num_turns
-  pose_aggregate_stats.py # per-video + overall MAE/RMSE + CSV dump
+  pose_aggregate_stats.py # per-video, turn-stratified & overall summary.txt
 
   # --- Method C: SAM 2 masks (+ optional DINO) ---
   sam2_click_init.py      # OpenCV GUI: one click per fish on frame N
@@ -317,7 +342,7 @@ ground_truth_annotations/
 
 outputs/optical-flow/
   direction_only/                   # Method A consolidated direction outputs
-  pose/                             # Method B per-video + combined event CSVs
+  num-turns/                        # Method B consolidated CSV + summary.txt
   sam2/                             # Method C per-event overlays + centroids
   results/                          # per-video span-detection outputs
 ```
@@ -351,36 +376,31 @@ Open `direction_eval.ipynb` and Run All. Writes
 
 ### 6.3 Method B — Pose num_turns + direction
 
-Per-video:
+Score all 8 videos into a single consolidated CSV and generate `summary.txt` (from the repository root):
 
 ```bash
-python pose_num_turns.py \
-  --pose        ground_truth_annotations/data/pairs_raw/0007_day05_vid_pairs.parquet \
-  --annotations ground_truth_annotations/finalized_annotations/circling_annotations_vid0007-day5.csv \
-  --all-events \
-  --out         outputs/optical-flow/pose/vid0007-day5_events.csv
-```
+python models/optical-flow/pose_num_turns.py \
+  --pose-dir        ground_truth_annotations/data/pairs_raw \
+  --annotations-dir ground_truth_annotations/finalized_annotations \
+  --out             outputs/optical-flow/num-turns/all_videos_num_turns.csv
 
-Then aggregate across videos:
-
-```bash
-python pose_aggregate_stats.py   # dumps summary.txt, summary_per_video.csv,
-                                 # all_events_combined.csv
+python models/optical-flow/pose_aggregate_stats.py \
+  outputs/optical-flow/num-turns/all_videos_num_turns.csv
 ```
 
 ### 6.4 Method C — SAM 2 masks → num_turns
 
-Zero-annotation (DINO-initialised):
+Zero-annotation (DINO-initialised, run from the repository root):
 
 ```bash
 # 1. DINO auto-init on event's first frame
-python sam2_dino_init.py \
+python models/optical-flow/sam2_dino_init.py \
   --video ground_truth_annotations/data/0007_vid_day05.mp4 \
   --frame 20142 --prompt fish --filter-pair \
   --out outputs/optical-flow/sam2/evt_0001_dinoclicks.json
 
 # 2. SAM 2 propagate across the event
-python sam2_segment_event.py \
+python models/optical-flow/sam2_segment_event.py \
   --video ground_truth_annotations/data/0007_vid_day05.mp4 \
   --annotations ground_truth_annotations/finalized_annotations/circling_annotations_vid0007-day5.csv \
   --event-id vid5-v07_d05_evt_0001 \
@@ -391,14 +411,14 @@ python sam2_segment_event.py \
   --out outputs/optical-flow/sam2/
 
 # 3. num_turns + direction from the centroids
-python sam2_num_turns.py \
+python models/optical-flow/sam2_num_turns.py \
   --centroids outputs/optical-flow/sam2/<video_stem>_<event_id>/centroids.csv \
   --annotations ground_truth_annotations/finalized_annotations/circling_annotations_vid0007-day5.csv \
   --event-id vid5-v07_d05_evt_0001
 ```
 
 Manual-click variant: replace step 1 with
-`python sam2_click_init.py --video … --frame … --out …`; a window
+`python models/optical-flow/sam2_click_init.py --video … --frame … --out …`; a window
 appears, left-click each fish once, press `s` to save.
 
 

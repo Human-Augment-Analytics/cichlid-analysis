@@ -1,0 +1,667 @@
+video_id,VideoID,EventID,StartTime,EndTime,Start Frame,End Frame,Primary label/behavior,Rotation direction,No. of turns/circles,Event Location,Secondary label/behavior,Annotator comments/notes,Reviewer comments/notes,pred_num_turns,pred_direction
+vid0002,vid7-v02_d00,vid7-v02_evt_0001,00:06:31,00:06:37,11746,11930,Circling,CW,1.0,Bottom-Left&Center,,,,1.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0002,00:06:58,00:07:19,12553,13186,Circling,CCW,4.0,Bottom-Left&Center,,Stopped for one sec between circle 3 & 4,,4.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0003,00:26:28,00:26:39,47659,47993,Circling,CCW,1.5,Center,,,2nd turn is not complete,1.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0004,00:26:45,00:26:57,48155,48530,Circling,CCW,1.5,Center,,,,2.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0005,00:27:54,00:29:27,50230,53018,Circling,CW,20.5,Bottom-Left&Center,,,,21.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0006,00:29:33,00:29:43,53217,53504,Circling,CCW,2.0,Bottom-Left&Center,,,,2.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0007,00:31:14,00:31:25,56233,56565,Circling,CCW,2.0,Bottom-Left&Center,,,,2.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0008,00:31:30,00:31:54,56710,57436,Circling,CCW,4.5,Bottom-Left,,,5th turn was not completed. Intent changed to chasing from courtship. Should be 4.5,4.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0009,00:32:04,00:32:27,57733,58425,Circling,CCW,4.0,Bottom-Left&Center,,,Could count only 4 turns in the given timeframe,4.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0010,00:32:34,00:32:47,58626,59026,Circling,CCW,2.5,Bottom-Left&Center,,"Shifted a bit at the end, then started circling again","Took the 3rd turn. I thought it was almost complete. But, it should be atleast 2.5, instead of 2",2.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0011,00:32:48,00:32:52,59057,59171,Circling,CCW,1.0,Bottom-Left&Center,,,,1.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0012,00:32:57,00:33:34,59331,60434,Circling,CCW,8.0,Bottom-Left&Center,,,"I think this is full 17 turns, but also there was a split in between. Should be 2 separate events;
+8 turns till 00:33:34 and then starts from 00:33:37 with 8 more turns before they were intercepted.",7.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0013,00:33:37,00:34:13,60528,61613,Circling,CCW,8.0,Bottom-Left&Center,,,,8.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0014,00:34:54,00:35:33,62827,63999,Circling,CW,8.0,Bottom-Center,,,,7.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0015,00:35:36,00:35:49,64095,64492,Circling,CCW,3.0,Bottom-Center,,,Bout breaks at 00:35:49 itself. Pls re-check,3.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0016,00:51:53,00:52:25,93405,94373,Circling,CW,7.0,Bottom-Center,,,,7.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0017,00:52:41,00:53:22,94842,96077,Circling,CCW,8.0,Bottom-Center,,,,8.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0018,00:53:25,00:53:37,96168,96527,Circling,CCW,2.0,Bottom-Center,,,,2.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0019,00:53:38,00:54:11,96555,97550,Circling,CW,6.5,Center,,,Breaks the bout at 00:54:11; it has turned towards keeping the incoming fish away,6.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0020,00:54:13,00:54:30,97607,98111,Circling,CCW,3.0,Center,,,,3.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0021,00:54:48,00:55:07,98658,99234,Circling,CW,2.5,Bottom-Left&Center,,,"Initial turns are not valid circling; The fishes are too far away from each other;
+A valid circling turn starts at 00:54:40, but ends 2 secs later, without completing a turn, only for the male fish to come back closer by 54:48/49, and then completing only 2 turns till 55:07",2.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0022,00:55:14,00:55:31,99433,99935,Circling,CCW,3.0,Bottom-Left&Center,,,,3.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0023,00:55:35,00:55:44,100073,100339,Circling,CW,1.5,Bottom-Center,,,,1.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0024,00:59:54,01:00:26,107833,108799,Circling,CW,6.0,Bottom-Left&Center,,,,6.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0025,01:00:27,01:00:37,108827,109125,Circling,CCW,3.0,Bottom-Center,,,,3.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0026,01:03:06,01:03:10,113597,113715,Circling,CW,1.0,Center,,,"Left the bout at 1:03:10; had already changed directions; also, not a full circle; 90% circle, slightly ambiguous case; compare fish positions at start and end timestamps",0.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0027,01:10:16,01:10:22,126494,126683,Circling,CW,1.0,Center-Right,,,,1.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0028,01:32:31,01:33:03,166542,167502,Circling,CCW,7.0,Bottom-Left,,,,5.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0029,01:33:08,01:34:02,167658,169266,Circling,CCW,13.0,Center,Female spins/loops during circling,,,13.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0030,01:34:13,01:34:23,169604,169905,Circling,CW,1.0,Bottom-Left&Center,,,,1.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0031,01:34:55,01:35:04,170866,171130,Circling,CCW,1.0,Bottom-Center,,,"I would consider this as only 1 turn, since the 2nd turn was only made by the male fish and was a response to another fish interrupting the process; also, that makes it end at 01:35:04",2.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0032,01:35:10,01:35:36,171316,172093,Circling,CCW,5.0,Bottom-Left&Center,Bower protection behavior,,,4.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0033,01:35:47,01:36:10,172429,173112,Circling,CCW,4.0,Center,,,,3.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0034,01:36:13,01:36:34,173205,173837,Circling,CCW,4.0,Center,,,,3.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0035,01:36:35,01:37:00,173868,174615,Circling,CW,6.0,Center,,,,4.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0036,01:37:13,01:37:40,175008,175816,Circling,CCW,5.0,Center,,,,5.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0037,01:38:57,01:39:02,178115,178285,Circling,CW,1.0,Center,,,,1.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0038,01:39:10,01:39:30,178525,179106,Circling,CCW,3.0,Bottom-Left&Center,,,,3.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0039,01:39:38,01:40:01,179356,180049,Circling,CCW,3.5,Center,Female spins/loops during circling,,"Why is there a split in this row and the row below? I thought it was 3 or 3.5 turns together. The female looped at a point, but then the circling continued.",3.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0040,01:40:03,01:40:59,180109,181775,Circling,CW,12.0,Center,,,,12.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0041,01:41:03,01:41:46,181907,183190,Circling,CCW,9.0,Center,,,,9.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0042,01:41:54,01:42:03,183437,183705,Circling,CCW,2.0,Center,,,,2.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0043,01:44:39,01:45:33,188387,189999,Circling,CW,9.0,Bottom-Center,,,"9 turns, but should start from 1:44:39; Before that, it is not moving in a circular fashion, moving in a start-stop linear manner + the female fish keeps on spinning and aligning itself.
+Also, you should consider the end at 01:45:33 as there are frames at the timestamp which show that the male fish has left the bout and is chasing the third fish away",9.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0044,01:45:37,01:46:13,190133,191208,Circling,CW,7.0,Bottom-Center,,,I think this is 7 turns,7.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0045,01:46:14,01:46:34,191242,191831,Circling,CCW,5.5,Bottom-Center,,,,5.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0046,01:46:37,01:46:44,191929,192141,Circling,CCW,1.0,Bottom-Center,,,,1.5,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0047,01:49:43,01:50:24,197507,198745,Circling,CW,12.0,Center,,,,11.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0048,02:02:23,02:03:06,220305,221591,Circling,CW,9.0,Bottom-Center,,,,8.0,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0049,02:03:11,02:03:16,221742,221897,Circling,CW,1.0,Bottom-Center,,,,1.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0050,02:12:58,02:13:30,239347,240317,Circling,CCW,2.0,Center-Right,,,,1.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0051,02:15:21,02:15:43,243642,244308,Circling,CCW,4.0,Center,,,I think this is only 4 turns; Plz re-check,4.0,CCW
+vid0002,vid7-v02_d00,vid7-v02_evt_0052,02:34:57,02:35:48,278935,280442,Circling,CW,13.0,Bottom-Center,,,,12.5,CW
+vid0002,vid7-v02_d00,vid7-v02_evt_0053,03:11:24,03:11:30,344537,344715,Circling,CCW,1.0,Bottom-Center,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0001,00:11:11,00:11:41,20142,21044,Circling,CW,8.0,Bower,Fish chasing behavior pre-and post-event,,Male fish had to chase away other female fishes before and after the event,8.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0002,00:11:47,00:12:05,21217,21739,Circling,CW,5.0,Bower,,,,5.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0003,00:12:16,00:12:29,22094,22483,Circling,CCW,3.0,Bower,,"Female fish almost left after 3rd circle, but came back",,3.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0004,00:12:42,00:12:51,22858,23136,Circling,CW,2.0,Bower,,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0005,00:12:56,00:13:03,23272,23502,Circling,CCW,1.5,Bower,,,,1.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0006,00:13:12,00:13:22,23762,24052,Circling,CCW,1.5,Bower,,,,1.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0007,00:13:58,00:14:06,25148,25383,Circling,CW,1.5,Bower,,,Missed an event from 00:14:33 - 00:14:36; CW 1 turn,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0008,00:14:33,00:14:37,26190,26310,Circling,CW,1.0,Bower,,,,1.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0009,00:16:45,00:16:59,30160,30559,Circling,CW,2.0,Bower,,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0010,00:17:42,00:17:53,31872,32202,Circling,CCW,1.5,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0011,00:22:15,00:22:38,40043,40751,Circling,CW,4.0,Bower,,,"I think this starts at 00:22:15; That would make it 4 turns, I believe; Plz recheck",4.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0012,00:22:45,00:22:56,40965,41288,Circling,CCW,2.5,Bower,,,,2.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0013,00:23:06,00:23:14,41589,41827,Circling,CW,2.0,Bower,,,Correct time span; but 2 full turns; Fishes were interrupted before 3 rd turn could be taken,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0014,00:25:45,00:26:01,46356,46845,Circling,CW,3.0,Bower,,Frequent pauses after 3rd circle,This has to be split into two spans - first till 26:01 and then starts from 26:08; 3 and 2 turns,2.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0015,00:26:08,00:26:19,47039,47365,Circling,CW,1.5,Bower,,,,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0016,00:29:02,00:29:22,52266,52868,Circling,CW,4.0,Bower,,,"4 turns; For it to be considered a partial 5th turn, the fish should atleast initiate the darting turn which it generally takes; it needs to complete a close to 180 deg turn, atleast. Otherwise, it's just a continuation of the previous finished turn",4.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0017,00:29:35,00:29:49,53244,53659,Circling,CW,3.0,Bower,,"Female fish completed its ""circles"" faster than the male one",,2.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0018,00:30:00,00:30:13,54010,54377,Circling,CW,2.0,Bower,,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0019,00:30:27,00:30:36,54808,55066,Circling,CCW,1.5,Bower,,,Female fish left before male could complete 2nd turn,1.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0020,00:31:17,00:31:30,56323,56710,Circling,CW,3.0,Bower,,,,2.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0021,00:31:53,00:32:14,57377,58033,Circling,CCW,5.5,Bower,,,,5.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0022,00:32:42,00:32:51,58855,59132,Circling,CCW,1.5,Bower,,Female fish did a spin during the circle,,1.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0023,00:32:59,00:33:06,59357,59575,Circling,CW,2.0,Bower,,,,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0024,00:33:32,00:33:51,60373,60944,Circling,CCW,3.5,Bower,,Female fish did some spins on its own,Even the male fish almost broke off before completing the first turn,2.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0025,00:34:05,00:34:13,61358,61578,Circling,CCW,1.5,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0026,00:42:06,00:42:39,75783,76779,Circling,CW,7.5,Bower,,,,7.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0027,00:43:01,00:43:15,77420,77845,Circling,CW,3.5,Bower,,,,3.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0028,00:43:40,00:43:46,78602,78774,Circling,CW,1.5,Bower,,,,1.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0029,00:57:09,00:57:31,102865,103518,Circling,CW,5.0,Bower,,,,4.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0030,00:57:34,00:57:42,103611,103851,Circling,CW,1.5,Bower,,,,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0031,00:57:52,00:58:02,104157,104469,Circling,CW,1.5,Bower,,,,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0032,00:59:03,00:59:10,106302,106502,Circling,CCW,1.5,Bower,,Tried circling a few seconds earlier,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0033,00:59:37,01:00:37,107317,109120,Circling,CW,12.0,Bower,,,Isn't this CW rotation?,11.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0034,01:00:48,01:00:55,109440,109655,Circling,CCW,1.0,Bower,,Might just be passing each other,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0035,01:02:10,01:02:52,111887,113152,Circling,CW,9.0,Bower,,,,8.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0036,01:03:56,01:04:42,115071,116467,Circling,CW,10.0,Bower,,,,9.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0037,01:05:38,01:05:47,118148,118396,Circling,CCW,1.0,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0038,01:05:51,01:06:01,118532,118843,Circling,CW,2.0,Bower,,,"Starts from 01:05:51, I guess. Frame nos. would also change",1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0039,01:08:11,01:08:20,122723,122995,Circling,CW,1.5,Bower,,,1.5 turns; Also starts from 1 second earlier; 2nd turn not completed fully,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0040,01:09:04,01:09:10,124306,124502,Circling,CCW,1.0,Bower,,,consider it circling,0.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0041,01:09:15,01:09:24,124647,124930,Circling,CCW,1.5,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0042,01:09:51,01:10:11,125738,126321,Circling,CW,3.0,Bower,,,"Should start from 01:09:51; That makes it 3 turns; Change starting frame number accordingly; From 48 secs - 51 secs, the fish is far away from being close and in the preferred orientation",3.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0043,01:10:18,01:10:34,126544,127014,Circling,CW,2.5,Bower,,,,2.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0044,01:17:27,01:18:53,139408,141978,Circling,CW,18.5,Bower,,,,17.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0045,01:21:21,01:21:32,146430,146747,Circling,CCW,2.0,Bower,,,,1.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0046,01:21:47,01:21:56,147201,147473,Circling,CW,2.0,Bower,,,,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0047,01:21:59,01:22:04,147573,147707,Circling,CW,1.5,Bower,,,,1.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0048,01:22:28,01:22:46,148435,148984,Circling,CW,4.0,Bower,,,,3.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0049,01:31:10,01:31:38,164098,164930,Circling,CW,6.0,Bower,,,,5.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0050,01:31:46,01:32:01,165174,165645,Circling,CCW,2.5,Bower,,Other fish came in to distract female fish,"Yes, so 3rd turn wasn't complete,right? 2.5 should be the label",2.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0051,01:36:38,01:36:46,173954,174191,Circling,CCW,1.0,Bower,,,"Yeah, can mark as circling",1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0052,01:37:05,01:38:06,174760,176577,Circling,CW,12.0,Bower,,,Starts from 01:37:05/06; half a turn is completed by 01:37:08,11.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0053,01:38:24,01:39:05,177125,178338,Circling,CW,7.0,Bower,,,Starts from 01:38:23; Frame nos. would change,6.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0054,01:39:22,01:40:03,178864,180097,Circling,CW,7.5,Bower,,,"Starts from 01:39:22; Frame nos. would change.
+No. of turns is correct, but starting point seems to differ. Are you using FPS as 30? In the last few cases, frame nos. do not seem to align with its corresponding timestamp",7.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0055,01:42:15,01:42:26,184050,184388,Circling,CW,1.5,Bower,,,"Again, start timestamp should be 1-2 sec before; Plz check frame nos.",2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0056,01:42:44,01:43:00,184926,185395,Circling,CW,2.5,Bower,,,Start timestamp issue by 1 sec; Pls recheck,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0057,01:43:26,01:43:53,186194,187005,Circling,CW,5.0,Bower,,,,5.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0058,01:44:30,01:45:13,188105,189403,Circling,CCW,8.5,Bower,,,,8.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0059,01:45:32,01:46:29,189975,191659,Circling,CW,11.0,Bower,,,Broke off slightly after 6th turn; but it's okay to consider the entire 11-turn span,11.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0060,01:47:00,01:47:08,192610,192844,Circling,CCW,1.0,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0061,01:48:02,01:48:13,194464,194800,Circling,CCW,1.5,Bower,,,"2nd turn is not complete, when the fishes break away from the bout. Should be 1.5",2.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0062,01:49:03,01:49:39,196291,197356,Circling,CCW,6.5,Bower,,,,6.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0063,01:50:01,01:50:15,198038,198452,Circling,CW,2.0,Bower,Female finished the turns earlier,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0064,01:50:39,01:51:17,199175,200297,Circling,CW,6.0,Bower,,,,6.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0065,01:51:59,01:52:09,201556,201873,Circling,CCW,1.0,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0066,01:52:16,01:53:04,202081,203534,Circling,CW,9.5,Bower,,,,10.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0067,01:53:39,01:53:56,204559,205066,Circling,CW,2.0,Bower,,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0068,01:55:14,01:55:32,207430,207960,Circling,CW,3.0,Bower,,,,3.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0069,01:55:36,01:56:02,208069,208873,Circling,CCW,4.0,Bower,,Female fish did some spins on its own,,3.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0070,01:56:23,01:57:29,209492,211458,Circling,CW,12.0,Bower,,,,11.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0071,02:00:30,02:01:23,216893,218488,Circling,CCW,9.0,Bower,,Female fish did some spins on its own,,9.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0072,02:03:26,02:03:32,222182,222352,Circling,CCW,1.0,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0073,04:34:24,04:34:33,493934,494198,Circling,CW,1.5,Bower,,,,1.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0074,04:34:58,04:36:17,494950,497315,Circling,CW,17.0,Bower,,Female fish almost left after 10th circle,,16.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0075,04:36:41,04:36:52,498038,498372,Circling,CW,1.5,Bower,,,2nd turn was not complete. The male fish left to chase away a third fish before he had made the complete 2nd turn,1.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0076,04:37:45,04:38:09,499963,500684,Circling,CW,5.0,Bower,,,,5.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0077,04:38:23,04:38:42,501104,501666,Circling,CW,4.0,Bower,,,,4.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0078,04:38:46,04:39:24,501769,502928,Circling,CCW,7.5,Bower,,,,7.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0079,04:41:00,04:41:58,505806,507525,Circling,CW,11.0,Bower,,,,10.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0080,04:44:05,04:44:37,511358,512303,Circling,CW,6.0,Bower,,,,6.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0081,04:45:40,04:46:32,514211,515748,Circling,CCW,9.5,Bower,,Almost broke away around 5th or 6th circle,,9.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0082,04:47:11,04:48:30,516920,519314,Circling,CW,15.0,Bower,,,,12.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0083,04:49:14,04:49:23,520627,520901,Circling,CCW,1.5,Bower,,,,1.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0084,04:49:59,04:50:37,521979,523123,Circling,CCW,6.5,Bower,,,,6.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0085,04:53:13,04:54:11,527795,529543,Circling,CW,11.0,Bower,,,,10.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0086,04:54:58,04:55:28,530952,531850,Circling,CW,5.0,Bower,,,,5.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0087,04:56:05,04:57:12,532962,534966,Circling,CCW,13.0,Bower,,,,12.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0088,04:58:33,04:59:30,537387,539110,Circling,CCW,10.0,Bower,,,,9.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0089,05:00:11,05:00:24,540335,540733,Circling,CW,2.0,Bower,,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0090,05:00:50,05:01:00,541510,541808,Circling,CCW,1.0,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0091,05:15:30,05:15:45,567900,568350,Circling,CW,3.0,Bower,,"Around 8:10:00, there were a couple times they passed each other, that resembled circling","For 8:10:28, Yes, but too far away, and no circular motions",2.5,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0092,08:17:31,08:17:39,895532,895777,Circling,CW,2.0,Bower,,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0093,08:17:47,08:18:31,896019,897340,Circling,CW,11.0,Bower,,,,11.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0094,08:19:09,08:19:45,898467,899555,Circling,CW,9.5,Bower,,,,9.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0095,08:20:10,08:20:31,900289,900940,Circling,CCW,4.5,Bower,,,,4.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0096,08:20:57,08:21:02,901725,901850,Circling,CCW,1.0,Bower,,,,1.0,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0097,08:21:11,08:21:27,902137,902620,Circling,CCW,3.0,Bower,,,,2.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0098,08:21:50,08:22:31,903314,904534,Circling,CW,8.5,Bower,, ,,8.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0099,08:23:28,08:23:45,906248,906764,Circling,CW,2.5,Bower,,,,2.0,CW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0100,08:24:09,08:24:19,907477,907762,Circling,CCW,1.5,Bower,,,2nd turn is not complete,1.5,CCW
+vid0007-day5,vid5-v07_d05,vid5-v07_d05_evt_0101,09:51:17,09:51:24,1064311,1064534,Circling,CW,1.5,Bower,,,,1.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0001,01:23:00,01:23:28,149402,150229,Circling,CW,7.5,bower,,Fish accelerated/elevated as they finished the behavior,,8.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0002,01:23:29,01:23:50,150262,150909,Circling,CCW,5.5,bower,switching direction of rotation,Switched from CW to CCW mid-episode,Male broke formation and swam away after the 6th turn,6.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0003,01:24:17,01:24:35,151713,152239,Circling,CW,6.0,bower,,Fish accelerated/elevated as they finished the behavior,May only be 6 turns rather than 6.5,6.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0004,01:24:35,01:25:04,152256,153124,Circling,CCW,8.0,bower,switching direction of rotation,Switched from CW to CCW mid-episode,,8.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0005,01:25:05,01:25:34,153147,154019,Circling,CW,10.5,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,10.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0006,01:26:15,01:26:27,155255,155604,Circling,CW,2.5,bower,,,May be 2.5 turns rather than 3,3.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0007,01:26:27,01:26:35,155618,155841,Circling,CCW,2.0,bower,switching direction of rotation,Switched from CW to CCW mid-episode,,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0008,01:35:54,01:36:39,172623,173982,Circling,CCW,10.5,bower,,,,10.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0009,01:36:52,01:36:58,174353,174542,Circling,CCW,1.5,bower,,,1.5 circles and ended @ 174542,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0010,01:43:40,01:44:04,186587,187308,Circling,CW,6.5,bower,,"Brief ~2.9s pause after turn, then immediately resumed CW circling",,6.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0011,01:44:08,01:44:30,187453,188097,Circling,CW,7.0,bower,,Fish accelerated/elevated as they finished the behavior,,7.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0012,01:49:10,01:49:19,196506,196771,Circling,CCW,1.5,bower,,Fish accelerated/elevated as they finished the behavior,Observed 1.75 circles 196506 - 196771,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0013,01:49:31,01:50:02,197144,198074,Circling,CCW,8.0,bower,,Fish accelerated/elevated as they finished the behavior,,7.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0014,01:50:03,01:50:12,198104,198374,Circling,CW,3.0,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,2.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0015,01:50:20,01:50:36,198604,199069,Circling,CCW,3.5,bower,,Fish accelerated/elevated as they finished the behavior,There are separate events within this span,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0016,01:50:44,01:50:59,199329,199767,Circling,CCW,3.5,bower,,,,3.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0017,01:51:08,01:51:25,200040,200544,Circling,CCW,4.0,bower,,,4 circles; Span starts around 200040 (1:51:08),4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0018,01:51:29,01:51:53,200673,201389,Circling,CCW,6.0,bower,,Fish accelerated/elevated as they finished the behavior,,6.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0019,02:03:53,02:04:00,222994,223192,Circling,CCW,2.0,bower,,Fish accelerated/elevated as they finished the behavior,,1.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0020,02:04:27,02:04:32,224012,224155,Circling,CCW,1.0,bower,,,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0021,02:08:19,02:08:36,230969,231483,Circling,CW,4.5,bower,,,observed 4.5 circles (start: 230969),4.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0022,02:08:50,02:09:37,231908,233319,Circling,CW,13.5,bower,,"Brief ~3.0s pause after turn, then immediately resumed CW circling",,12.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0023,02:09:41,02:10:00,233422,234006,Circling,CCW,2.5,bower,,,Observed 2.5 circles,4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0024,02:10:36,02:11:08,235078,236032,Circling,CW,8.5,bower,,,,8.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0025,02:11:12,02:12:17,236154,238117,Circling,CW,18.5,bower,,,,15.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0026,02:14:08,02:14:33,241444,242199,Circling,CCW,4.5,bower,,,,4.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0027,02:15:29,02:15:46,243865,244366,Circling,CW,3.5,bower,,Fish accelerated/elevated as they finished the behavior,3.5 circles,3.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0028,02:15:50,02:15:56,244487,244670,Circling,CCW,1.5,bower,,,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0029,02:17:02,02:18:07,246655,248611,Circling,CCW,14.5,bower,,,,13.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0030,02:18:43,02:19:35,249691,251242,Circling,CCW,10.5,bower,,,,9.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0031,02:22:34,02:22:45,256631,256943,Circling,CCW,2.5,bower,,Fish accelerated/elevated as they finished the behavior,,2.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0032,02:24:12,02:24:38,259560,260326,Circling,CCW,4.5,bower,,,Lots of interrupted circling at the beginning of this span,4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0033,02:25:36,02:25:43,262085,262293,Circling,CW,1.5,bower,,Fish accelerated/elevated as they finished the behavior,,0.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0034,02:30:09,02:30:22,270279,270662,Circling,CW,3.0,bower,,,,2.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0035,02:31:07,02:31:13,271999,272187,Circling,CW,2.5,bower,,Fish accelerated/elevated as they finished the behavior,Started @ about 271999,1.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0036,02:31:25,02:31:31,272556,272727,Circling,CCW,1.5,bower,,,Started @ about 272556,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0037,02:31:50,02:32:10,273306,273891,Circling,CW,4.5,bower,,,,4.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0038,02:33:19,02:33:32,275983,276357,Circling,CCW,2.0,bower,,,started @ about 275983; 2 circles,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0039,02:36:48,02:36:52,282228,282362,Circling,CW,1.0,bower,,Fish accelerated/elevated as they finished the behavior,,1.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0040,02:40:29,02:40:35,288859,289047,Circling,CW,1.0,bower,,Fish accelerated/elevated as they finished the behavior,,1.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0041,02:47:24,02:48:03,301308,302491,Circling,CW,11.5,bower,,,,11.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0042,02:49:17,02:50:21,304709,306632,Circling,CW,17.5,bower,,,,16.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0043,02:50:24,02:50:53,306729,307598,Circling,CW,8.0,bower,,,,8.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0044,02:50:55,02:51:14,307642,308214,Circling,CCW,5.5,bower,switching direction of rotation,Switched from CW to CCW mid-episode,,4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0045,02:51:15,02:51:45,308261,309149,Circling,CW,7.0,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,6.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0046,02:52:58,02:53:24,311332,312134,Circling,CW,5.0,bower,,,,5.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0047,02:53:50,02:53:58,312912,313138,Circling,CCW,1.5,bower,,,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0048,02:56:31,02:56:50,317726,318301,Circling,CW,5.5,bower,,,,5.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0049,02:57:02,02:57:13,318660,318993,Circling,CCW,2.0,bower,,Fish accelerated/elevated as they finished the behavior,2 circles; end @ 318993,1.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0050,03:02:10,03:02:34,327913,328615,Circling,CW,7.0,bower,,,7 circles,6.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0051,03:11:04,03:11:42,343922,345057,Circling,CCW,8.0,bower,,Fish accelerated/elevated as they finished the behavior,Split into 2 spans: 8 Turns: 343922 - 345057 & 5 turns: 345218 - 345903,7.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0052,03:11:47,03:12:10,345218,345903,Circling,CCW,5.0,bower,,,,5.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0053,03:15:38,03:16:58,352138,354537,Circling,CW,24.0,bower,,,,23.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0054,03:20:09,03:20:19,360266,360566,Circling,CCW,2.0,bower,,,Start @ 360266,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0055,03:33:20,03:33:54,383985,385008,Circling,CCW,8.0,bower,,,,7.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0056,03:39:29,03:39:44,395075,395508,Circling,CW,2.0,bower,,,2 circles rather than 2.5,1.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0057,03:39:48,03:40:05,395636,396161,Circling,CW,3.5,bower,,,3.5 circles rather than 4,3.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0058,03:41:56,03:42:06,399487,399775,Circling,CCW,2.0,bower,,,"5 second gap after 2nd circle, then 17 circles follow it; total of 19 circles",2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0059,03:42:12,03:43:37,399965,402496,Circling,CCW,17.0,bower,,,,18.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0060,03:44:56,03:45:41,404884,406237,Circling,CW,11.0,bower,,Fish accelerated/elevated as they finished the behavior,11 circles ending @ 406237,10.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0061,03:46:11,03:47:24,407123,409306,Circling,CCW,16.0,bower,,Fish accelerated/elevated as they finished the behavior,16 circles: 417123 - 409306,13.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0062,03:47:54,03:48:13,410230,410799,Circling,CW,4.5,bower,,,,4.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0063,03:49:36,03:49:47,413285,413612,Circling,CCW,2.0,bower,,,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0064,03:49:51,03:50:13,413740,414404,Circling,CCW,4.0,bower,,,Start @ 413740; 4 circles,2.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0065,03:52:59,03:53:10,419369,419705,Circling,CCW,2.0,bower,,Fish accelerated/elevated as they finished the behavior,2 circles rather than 2.5,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0066,03:53:30,03:53:49,420302,420865,Circling,CW,3.5,bower,,,3.5 circles rather than 4,3.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0067,03:54:01,03:54:10,421227,421514,Circling,CCW,2.0,bower,,,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0068,03:54:30,03:55:08,422104,423226,Circling,CCW,7.5,bower,,,Start @ 422104,7.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0069,03:55:42,03:56:07,424273,425019,Circling,CW,5.0,bower,,,,4.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0070,03:57:00,03:57:31,426605,427525,Circling,CW,7.0,bower,,Fish accelerated/elevated as they finished the behavior,Start @ 426605; 7 circles,6.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0071,03:57:38,03:57:58,427737,428348,Circling,CCW,4.5,bower,,,,4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0072,03:59:02,03:59:35,430272,431239,Circling,CCW,6.0,bower,,,Start @ 430272; 6 circles,4.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0073,04:00:34,04:00:41,433024,433229,Circling,CW,1.0,bower,,,,1.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0074,04:01:00,04:02:26,433797,436388,Circling,CCW,18.0,bower,,,18 circles,16.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0075,04:03:00,04:03:35,437389,438454,Circling,CW,5.5,bower,,,5.5 circles rather than 6.5,6.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0076,04:03:49,04:04:17,438870,439701,Circling,CW,6.0,bower,,Fish accelerated/elevated as they finished the behavior,,5.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0077,04:05:41,04:05:50,442231,442501,Circling,CCW,2.0,bower,,,,1.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0078,04:06:37,04:08:06,443895,446571,Circling,CCW,18.0,bower,,,start @ 443895; 18 circles,18.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0079,04:12:45,04:12:50,454957,455114,Circling,CCW,1.0,bower,,,,0.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0080,04:13:53,04:14:24,456993,457905,Circling,CW,6.0,bower,,,Start @ 456993; 6 circles,3.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0081,04:14:28,04:14:47,458035,458596,Circling,CCW,4.0,bower,,Fish accelerated/elevated as they finished the behavior,,3.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0082,04:14:54,04:15:06,458831,459181,Circling,CCW,2.0,bower,,,,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0083,04:23:30,04:23:37,474290,474504,Circling,CCW,1.0,bower,,Fish accelerated/elevated as they finished the behavior,1 circle rather than 1.5,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0084,04:23:43,04:23:57,474679,475120,Circling,CCW,2.0,bower,,,,1.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0085,04:25:39,04:26:35,478178,479864,Circling,CW,13.0,bower,,Fish accelerated/elevated as they finished the behavior,13 circles: 478178 - 479864,11.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0086,04:29:15,04:30:04,484662,486114,Circling,CCW,9.5,bower,,,Start @ 484662; 9.5 circles,8.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0087,04:30:06,04:30:19,486166,486556,Circling,CW,2.5,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,2.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0088,04:30:38,04:30:55,487138,487651,Circling,CW,3.0,bower,,Fish accelerated/elevated as they finished the behavior,Start @ 487138; 3 circles,2.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0089,04:31:44,04:32:21,489126,490222,Circling,CW,8.0,bower,,,,7.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0090,04:32:49,04:32:56,491058,491273,Circling,CCW,2.0,bower,,,Start @ 491058; 2 circles,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0091,04:40:51,04:41:19,505540,506368,Circling,CW,6.0,bower,,Fish accelerated/elevated as they finished the behavior,Start @ 505540,6.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0092,04:41:26,04:42:05,506569,507738,Circling,CW,9.5,bower,,Fish accelerated/elevated as they finished the behavior,,8.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0093,04:55:06,04:55:54,531178,532632,Circling,CW,11.0,bower,,,Start @ 531178; 11 circles,11.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0094,04:56:38,04:57:06,533946,534788,Circling,CCW,5.5,bower,,,,5.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0095,04:57:08,04:57:15,534830,535058,Circling,CW,1.5,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,1.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0096,05:08:09,05:09:06,554683,556368,Circling,CW,13.5,bower,,,,12.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0097,05:18:49,05:19:00,573884,574192,Circling,CCW,2.0,bower,,,,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0098,05:21:13,05:21:48,578194,579229,Circling,CCW,8.5,bower,,,,8.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0099,05:21:52,05:21:58,579373,579546,Circling,CCW,1.5,bower,,Fish accelerated/elevated as they finished the behavior,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0100,05:27:42,05:28:08,589868,590637,Circling,CW,6.0,bower,,,,5.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0101,05:28:08,05:28:20,590651,591009,Circling,CCW,3.0,bower,switching direction of rotation,Switched from CW to CCW mid-episode,,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0102,05:38:46,05:38:59,609792,610172,Circling,CCW,3.0,bower,,Fish accelerated/elevated as they finished the behavior,,3.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0103,05:40:35,05:40:57,613057,613699,Circling,CCW,5.5,bower,,Fish accelerated/elevated as they finished the behavior,,5.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0104,05:45:39,05:46:15,622172,623252,Circling,CW,10.0,bower,,,,12.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0105,05:46:17,05:46:23,623301,623477,Circling,CCW,2.0,bower,switching direction of rotation,Switched from CW to CCW mid-episode,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0106,06:18:33,06:19:09,681387,682457,Circling,CCW,9.0,bower,,,,9.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0107,06:19:10,06:19:18,682503,682737,Circling,CW,2.0,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,1.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0108,06:19:20,06:19:26,682799,682975,Circling,CCW,2.0,bower,switching direction of rotation,Switched from CW to CCW mid-episode,2 circles rather than 2.5,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0109,06:21:45,06:21:51,687163,687341,Circling,CW,1.5,bower,,,,1.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0110,06:30:57,06:31:09,703697,704083,Circling,CCW,2.0,bower,,Fish accelerated/elevated as they finished the behavior,2 circles rather than 3,2.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0111,06:32:27,06:33:06,706418,707570,Circling,CCW,11.0,bower,,Fish accelerated/elevated as they finished the behavior,,11.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0112,06:34:04,06:34:14,709306,709615,Circling,CW,3.0,bower,,Fish accelerated/elevated as they finished the behavior,,3.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0113,06:40:22,06:40:45,720674,721338,Circling,CCW,7.5,bower,,,,7.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0114,06:40:46,06:40:52,721375,721566,Circling,CW,2.0,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,2.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0115,06:40:53,06:41:06,721586,721977,Circling,CCW,3.0,bower,switching direction of rotation,Switched from CW to CCW mid-episode,,3.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0116,06:42:34,06:42:44,724624,724918,Circling,CCW,3.0,bower,,,,3.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0117,06:45:25,06:45:29,729753,729880,Circling,CW,1.5,bower,,,,1.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0118,06:49:49,06:49:54,737666,737812,Circling,CW,1.5,bower,,Fish accelerated/elevated as they finished the behavior,,1.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0119,06:51:25,06:51:39,740541,740966,Circling,CCW,4.0,bower,,,4 circles rather than 3.5,4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0120,06:57:27,06:57:32,751422,751552,Circling,CW,1.5,bower,,,,1.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0121,07:01:36,07:01:55,758894,759436,Circling,CCW,6.5,bower,,,,6.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0122,07:01:55,07:02:30,759446,760504,Circling,CW,12.0,bower,switching direction of rotation,Switched from CCW to CW mid-episode,,13.0,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0123,07:04:31,07:04:38,764141,764347,Circling,CCW,1.5,bower,,,1.5 rather than 2,1.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0124,07:29:55,07:30:07,809846,810223,Circling,CCW,2.5,bower,,,,1.5,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0125,07:36:52,07:37:07,822362,822812,Circling,CCW,2.5,bower,,,2.5 rather than 4,4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0126,07:48:48,07:48:58,843854,844140,Circling,CCW,2.5,bower,,,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0127,07:51:47,07:51:53,849199,849377,Circling,CCW,1.0,bower,,,1 rather than 1.5,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0128,08:04:58,08:05:03,872938,873089,Circling,CCW,1.0,bower,,Fish accelerated/elevated as they finished the behavior,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0129,08:27:47,08:27:59,913996,914380,Circling,CCW,2.5,bower,,,Start @ 913996,2.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0130,08:40:51,08:40:56,937541,937675,Circling,CCW,1.5,bower,,,Start @ 937541,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0131,09:11:50,09:11:54,993287,993430,Circling,CW,1.0,bower,,,,0.5,CW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0132,09:39:01,09:39:07,1042220,1042422,Circling,CCW,1.5,bower,,Fish accelerated/elevated as they finished the behavior,,1.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0133,09:41:18,09:41:36,1046354,1046893,Circling,CCW,4.5,bower,,Fish accelerated/elevated as they finished the behavior,,4.0,CCW
+vid0007-day6,0007_vid,vid8-0007_d06_evt_0134,09:57:25,09:57:39,1075347,1075767,Circling,CCW,3.5,bower,,Fish accelerated/elevated as they finished the behavior,,3.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0001,00:22:00,00:22:13,39614,40003,circling,CW,2.0,middle-left,,Re-review 2: 2 CW,,2.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0002,01:05:11,01:05:20,117335,117610,circling,CW,2.0,middle-left,,,,2.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0003,01:06:05,01:06:12,118942,119149,circling,CCW,1.0,middle-left,,One turn,,1.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0004,01:06:18,01:06:23,119342,119484,circling,CCW,1.5,middle-left,,1.5 CCW,,1.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0005,01:06:29,01:06:35,119681,119854,circling,CCW,1.5,middle-left,,1.5 CCW,,1.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0006,01:06:43,01:06:46,120083,120190,circling,CCW,1.5,middle-left,,CCW from Hirni's split note,"There was a split here. Count as two separate circling movements? If are counting as one, there are 5 totals circles",1.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0007,01:06:49,01:06:58,120275,120549,circling,CCW,2.5,middle-left,,CCW from Hirni's split note,,3.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0008,01:07:16,01:07:26,121080,121393,circling,CCW,3.5,middle-center,,3.5 CCW,,3.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0009,01:09:49,01:10:00,125681,125992,circling,CW,2.5,middle-left,,2.5 CCW | Re-review: 2 CW,There were 2 CCW circles here,2.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0010,01:10:24,01:10:29,126714,126874,circling,CW,1.5,middle-left,,CW however fish were not facing opposite directions the whole time,,1.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0011,01:10:36,01:10:40,127065,127197,circling,CW,1.0,middle-left,,1 CW not a very clean circling event,,1.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0012,01:13:38,01:13:52,132545,132957,circling,CCW,3.0,middle-left,,3 CCW,,2.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0013,01:14:22,01:14:28,133857,134052,circling,CCW,1.5,middle-center,,1.5 CCW,,0.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0014,01:18:58,01:19:09,142154,142466,circling,CW,2.0,middle-left,,2 CCW | Re-review: CCW | Re-review 2: 1.75 CW,I would say that these were 2 full circles,1.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0015,01:21:32,01:21:41,146774,147015,circling,CCW,1.0,middle-left,,1 CCW,,1.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0016,02:07:03,02:07:21,228698,229225,circling,CCW,5.0,middle-left,,5 CCW,,4.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0017,02:07:26,02:07:39,229376,229776,circling,CCW,5.0,middle-left,,5 CCW,,3.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0018,02:07:44,02:08:01,229908,230430,circling,CCW,4.5,middle-left,,4 CCW but a tiny break between 3 and 4 SECOND EYES needed | Re-review 2: 4.5 CCW,,5.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0019,02:08:08,02:08:18,230655,230927,circling,CW,3.0,middle-left,,5 CCW tiny break between 3 and 4 | Re-review: CW | Re-review 2: 3 CW 2 CCW,Correct,3.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0020,02:08:18,02:08:26,230928,231178,circling,CCW,2.0,middle-left,,5 CCW tiny break between 3 and 4 | Re-review: CW | Re-review 2: 3 CW 2 CCW,Correct,2.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0021,02:08:36,02:08:43,231475,231691,circling,CW,2.0,middle-left,,"2 CCW 1 CW tiny break between CCW and CW | Re-review: CW | Re-review 2: CW into CCW; 2 CW, 2 CCW",,2.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0022,02:08:43,02:08:52,231692,231965,circling,CCW,2.0,middle-left,,"2 CCW 1 CW tiny break between CCW and CW | Re-review: CW | Re-review 2: CW into CCW; 2 CW, 2 CCW",,2.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0023,02:08:56,02:09:23,232094,232892,circling,CCW,8.0,middle-left,,8 CCW,,8.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0024,02:09:27,02:09:31,232996,233123,circling,CW,2.0,middle-left,,2 CW,,1.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0025,02:09:37,02:09:40,233315,233408,circling,CW,1.0,middle-left,,1 CW,,1.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0026,02:13:22,02:13:33,240063,240379,circling,CW,3.0,middle-center,,2 CW. Second Eyes needed could be 3 but the first circle was somewhat terrible | Re-review 2: 3 CW,"I think would start at time 2:13:22, there was no full circle at 2:13:17. There was still 3 circling though",3.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0027,02:13:39,02:13:59,240582,241155,circling,CCW,3.0,middle-center,,3 CCW started off CW no complete CW rotation though | Re-review: CW to CCW,This was CCW the whole time; 3 circliings,4.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0028,02:15:02,02:15:27,243075,243823,circling,CCW,8.0,middle-left,,8 CCW,,8.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0029,02:15:38,02:15:44,244126,244332,circling,CCW,1.0,middle-left,,1 CCW it seems unreciprocated at the end so I would say unsure | Re-review 2: 1 CCW,"Correct, looks like 1 circle",1.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0030,02:22:16,02:22:21,256068,256220,circling,CW,1.0,middle-left,,1 CW 1-2 second break 3 CCW | Re-review: CW to CCW,Correct,1.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0031,02:22:21,02:22:32,256221,256566,circling,CCW,2.0,middle-left,,1 CW 1-2 second break 3 CCW | Re-review: CW to CCW,This was 2 circlings not 3,3.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0032,02:22:41,02:22:52,256842,257165,circling,CW,2.0,middle-left,,2 CW | Re-review: CW to CCW | Re-review 2: 5 CCW,Correct,3.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0033,02:22:52,02:23:13,257166,257795,circling,CCW,5.0,middle-left,,2 CW | Re-review: CW to CCW | Re-review 2: 5 CCW,Correct,6.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0034,02:33:20,02:33:23,275991,276095,circling,CCW,1.0,middle-left,,1 CCW,,1.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0035,02:33:35,02:33:47,276443,276799,circling,CCW,3.0,middle-left,,3 CCW,,3.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0036,02:38:47,02:38:51,285805,285930,circling,CW,1.0,middle-left,,Hirni's recommended split,,1.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0037,02:38:53,02:39:01,285990,286230,circling,CW,2.0,middle-left,,Hirni's recommended split,,2.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0038,02:39:01,02:39:29,286244,287079,circling,CCW,8.0,middle-left,,1 CW tiny break 1 CW then 5 CCW | Re-review: CW to CCW,There was 8 circlings here,7.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0039,02:39:48,02:40:09,287644,288262,circling,CCW,7.0,middle-left,,7 CCW,,5.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0040,02:40:34,02:40:40,289018,289190,circling,CW,1.0,middle-left,,1 CW tiny break 0.5 CCW | Re-review: CW to CCW | Re-review 2: 1 CCW,Correct,1.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0041,02:40:40,02:40:46,289191,289388,circling,CCW,1.0,middle-left,,1 CW tiny break 0.5 CCW | Re-review: CW to CCW | Re-review 2: 1 CCW,Correct,1.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0042,02:45:35,02:45:38,298048,298135,circling,CCW,1.0,middle-left,,Loosly 1 CCW SECOND EYES UNSURE | Re-review 2: 1 CCW,"Correct, looks like 1 circle",0.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0043,02:45:56,02:46:02,298677,298846,circling,CCW,1.0,middle-left,,1 CCW tiny break 1 CW | Re-review: CCW to CW,Correct,1.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0044,02:46:02,02:46:09,298847,299062,circling,CW,1.0,middle-left,,1 CCW tiny break 1 CW | Re-review: CCW to CW,Correct,2.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0045,02:46:49,02:46:56,300255,300477,circling,CCW,1.0,middle-left,,1 CCW clear one I do not know if we want to consider the first part a circle,I think we can consider this one full circle,2.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0046,02:47:01,02:47:24,300642,301321,circling,CCW,8.0,middle-left,,7 CCW,"Recheck, might be 8 circlings",6.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0047,02:51:08,02:51:20,308027,308410,circling,CCW,3.0,middle-left,,3 CCW,,4.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0048,02:51:42,02:52:03,309064,309693,circling,CCW,6.0,middle-center,,6 CCW,,7.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0049,02:52:13,02:52:21,309988,310225,circling,CCW,2.0,middle-center,,2 CCW,,1.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0050,02:52:30,02:52:41,310508,310816,circling,CW,3.0,middle-center,,3 CCW | Re-review: CW | Re-review 2: 3 CW,This was 3 CW,3.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0051,02:56:26,02:56:29,317565,317663,circling,CW,1.0,middle-center,,1 CW quick SECOND EYES | Re-review 2: 1 CW,,1.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0052,03:06:49,03:06:54,336279,336419,circling,CW,1.5,middle-left,,Unsure almost 1 CW | Re-review 2: 1.5 CW,One circle,1.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0053,03:07:26,03:07:32,337395,337552,circling,CW,1.0,middle-left,,1 CW,,1.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0054,03:07:56,03:08:28,338291,339227,circling,CCW,9.0,middle-left,,9 CCW,,8.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0055,03:09:36,03:09:52,341269,341764,circling,CW,5.0,middle-center,,5 CW,,4.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0056,03:10:07,03:10:35,342202,343035,circling,CW,10.0,middle-left,,10 CW,,8.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0057,03:13:26,03:13:33,348194,348383,circling,CW,1.0,middle-left,,1 CW slight break 3 CCW | Re-review: CW to CCW,Correct,2.0,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0058,03:13:33,03:13:47,348384,348795,circling,CCW,3.0,middle-left,,1 CW slight break 3 CCW | Re-review: CW to CCW,Correct,4.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0059,03:14:09,03:14:25,349481,349961,circling,CCW,5.0,middle-left,,5 CCW,,5.0,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0060,03:53:33,03:53:54,420379,421019,circling,CW,5.0,middle-left,,5 CW,,5.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0061,05:09:43,05:10:07,557489,558217,circling,CW,4.0,middle-left,,4 CW,,4.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0062,05:40:13,05:40:26,612401,612786,circling,CW,2.0,middle-center,,2 CW,,2.5,CW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0063,05:40:56,05:41:11,613673,614131,circling,CCW,2.0,middle-center,,1 CCW Possibly 2 need SECOND EYES | Re-review 2: 2.5 CCW,"I think this was 2 full circles, the third didn't finish completely",2.5,CCW
+vid013,vid3-v13_d13,vid3-v13_d13_evt_0064,05:41:22,05:41:29,614465,614681,circling,CCW,2.0,middle-center,,2 CCW possibly 1,,1.0,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0002,00:29:11,00:29:57,52538,53900,circling,CW,9.0,bottom-center,,agree for 9,"Should be 9 turns. or do you think the 9th turn was incomplete? In that case, it will still be 8.5",9.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0010,00:46:25,00:46:45,83561,84135,circling,CW,3.5,bottom-left,,between location boundaries,,3.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0013,00:56:21,00:57:21,101432,103238,circling,CW,10.5,bottom-left,,,,11.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0014,00:59:56,01:00:19,107891,108566,circling,CW,4.5,bottom-left,no quivering,"merged only 1 frame gap with evt_0015|first 1.5 rounds are off-bower, no quiver","off-bower, no quiver is okay; can be labelled as secondary behavior",4.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0017,01:02:30,01:04:16,112513,115684,circling,CW,18.5,bottom-left,,,,18.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0018,01:04:18,01:04:25,115735,115938,circling,CCW,1.5,bottom-left,,,,1.0,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0019,01:11:11,01:12:26,128142,130387,circling,CW,15.0,bottom-left,,female missed one rotation,,15.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0021,01:13:48,01:13:54,132845,133021,circling,CCW,1.5,bottom-left,,updated start frame,Looks like they started from 01:13:48 itself,1.5,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0022,01:15:06,01:15:16,135178,135492,circling,CCW,2.0,bottom-center,,"merged|first circle away from bower, no quivering",,2.0,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0025,01:16:20,01:17:17,137390,139096,circling,CW,11.0,bottom-left,,,,10.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0028,01:21:12,01:21:20,146154,146387,circling,CW,2.0,bottom-left,male chasing female behavior,,male chases the female after the bout and 2 turns are completed,2.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0031,01:22:18,01:22:22,148147,148251,circling,CW,1.0,bottom-left,,,,1.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0032,01:22:57,01:23:01,149313,149425,circling,CCW,1.0,bottom-center,male chasing female behavior,,male chases the female after the bout,1.0,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0035,01:27:56,01:29:22,158274,160848,circling,CW,14.5,bottom-left,,,,15.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0036,01:30:38,01:30:46,163147,163394,circling,CW,2.0,bottom-left,,"started wider apart, may discount first circle. updated to 2 cycles",could see just 2 complete circles here between the frames mentioned,2.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0039,01:32:30,01:32:51,166511,167117,circling,CW,4.0,bottom-left,,,,4.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0041,01:34:09,01:34:53,169480,170796,circling,CCW,8.5,bottom-left,,merged|,,9.0,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0044,01:36:54,01:39:16,174427,178692,circling,CW,26.0,bottom-left,,,,26.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0045,01:44:01,01:44:28,187235,188034,circling,CCW,4.0,bottom-left,,merged|,,3.5,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0054,01:52:50,01:53:57,203099,205108,circling,CW,12.0,bottom-left,,merged|,,10.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0056,01:54:54,01:55:19,206807,207582,circling,CW,7.5,bottom-left,,merged|,,7.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0063,02:02:11,02:02:36,219941,220686,circling,CW,4.0,bottom-left,Bower and female protection,,Male fish protects the bower region and female from another fish darting in,4.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0066,02:04:53,02:05:32,224783,225947,circling,CW,6.5,bottom-left,,,,7.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0069,02:06:25,02:07:25,227541,229343,circling,CW,7.0,bottom-left,Bower and female protection,,,7.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0071,02:11:56,02:12:34,237489,238622,circling,CW,6.0,bottom-left,,merged | ,Isn't this 5 full turns and a partial turn?,4.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0074,02:13:58,02:14:19,241149,241772,circling,CW,3.0,bottom-left,,,,2.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0091,02:34:25,02:34:34,277954,278226,circling,CW,1.0,bottom-center,,weak ,"Full circle, but the end timestamp is the beginning frames of 2:34:33. Notice that it has already started its darting run away from bout at this time.",1.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0092,02:38:48,02:40:05,285854,288155,circling,CW,12.0,bottom-left,,merged,,12.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0096,02:44:14,02:44:22,295623,295859,circling,CW,1.5,bottom-left,,,,1.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0099,02:45:36,02:45:54,298077,298630,circling,CW,3.0,bottom-left,,,,3.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0100,02:46:41,02:47:16,300044,301094,circling,CW,5.5,bottom-left,,,,6.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0107,02:55:50,02:55:57,316501,316699,circling,CW,1.0,bottom-left,,,,1.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0109,02:59:27,02:59:32,323007,323158,circling,CCW,1.0,center-center,,away from bower,,1.0,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0110,03:01:34,03:02:14,326832,328005,circling,CCW,8.0,bottom-right,fishes were closer than usual,away from bower | update count to 8,"I felt this was 7 turns and ending by 3:02:10, when that burst of sand separates the two.
+Plz recheck and count again.
+Also, the choice of end frame. The male fish seems to have left the bout by 3:02:12
+It might be 8 turns if you consider the last turn taken after that burst of sand (not sure what kind of event was that)",8.0,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0119,03:02:58,03:03:07,329336,329603,circling,CW,2.0,bottom-left,Male chases female towards end of bout,no. rounds unclear,"yes. very rapid circling makes it 3, but the last 2 rapid turns seem to be about chasing the fish and not a courtship intent/behavior",2.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0121,03:04:13,03:04:17,331590,331720,circling,CCW,1.0,bottom-left,Male chases female towards end of bout,,,0.5,CCW
+vid0018,vid6-v18_d18,0018_vid_evt_0122,03:05:21,03:06:19,333644,335377,circling,CW,21.0,bottom-left,Male spun around  during circling,male did some loops,,22.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0125,03:06:23,03:06:43,335479,336096,circling,CW,8.5,bottom-left,Male spun around  during circling,male did some loops,"It's 7.5 turns. Don't count the loop made by the male, as it was only the male who spun 360 degree; there was no co-rotation",8.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0126,03:06:47,03:07:12,336201,336962,circling,CW,10.5,bottom-left,,,,10.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0128,03:08:11,03:09:02,338740,340259,circling,CW,10.0,bottom-left,,merged but includes a loop,Plz recount ignoring the loops as a full turn/circle,10.5,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0133,03:11:53,03:12:13,345387,345977,circling,CW,3.5,bottom-left,,,,3.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0134,03:13:09,03:13:16,347684,347892,circling,CW,2.0,bottom-left,Male chases female towards end of bout,,,2.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0135,03:17:33,03:18:33,355591,357379,circling,CW,12.0,bottom-left,Male spun around  during circling,male did a loop,,13.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0137,03:24:03,03:25:06,367302,369168,circling,CW,9.5,bottom-left,,maybe 9.5,"Yes, 9.5. Modified it",10.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0138,03:28:00,03:28:03,374389,374476,circling,CW,1.0,bottom-left,Male chases female away,weak,"Yes. Intent was chasing the female fish. Still, keeping this as 1 turn was complete",1.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0149,05:29:02,05:30:24,592257,594734,circling,CW,18.0,bottom-left,Male spun around towards end of circling,merged,,18.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0152,05:43:23,05:43:32,618085,618359,circling,CW,1.5,bottom-left,,"weak, not at bower",,2.0,CW
+vid0018,vid6-v18_d18,0018_vid_evt_0154,05:47:48,05:47:56,626030,626294,circling,CCW,2.0,bottom-left,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0000,01:54:35,01:54:45,206250,206550,Circling,CW,3.0,Bower region,,,,2.0,CW
+vid0028,0028_vid,0028_vid_evt_0001,03:04:54,03:05:05,332820,333150,Circling,CCW,3.0,Bower region,,,,2.5,CCW
+vid0028,0028_vid,0028_vid_evt_0002,03:05:55,03:06:01,334650,334830,Circling,CCW,2.0,Bower region,,,,1.5,CCW
+vid0028,0028_vid,0028_vid_evt_0003,03:06:06,03:06:11,334980,335130,Circling,CCW,2.0,Bower region,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0004,03:06:20,03:06:23,335400,335490,Circling,CW,1.0,Bower region,,,,1.0,CW
+vid0028,0028_vid,0028_vid_evt_0005,03:06:45,03:06:50,336150,336300,Circling,CCW,1.5,Bower region,,,,1.0,CCW
+vid0028,0028_vid,0028_vid_evt_0006,03:15:01,03:15:09,351030,351270,Circling,CW,2.0,Bower region,,,,2.0,CW
+vid0028,0028_vid,0028_vid_evt_0007,03:15:17,03:15:33,351510,351990,Circling,CCW,5.0,Bower region,,,,5.5,CCW
+vid0028,0028_vid,0028_vid_evt_0008,03:15:41,03:15:46,352230,352380,Circling,CCW,2.0,Bower region,,,,1.0,CCW
+vid0028,0028_vid,0028_vid_evt_0009,03:19:13,03:19:16,358590,358680,Circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0028,0028_vid,0028_vid_evt_0010,03:24:16,03:24:21,367680,367830,Circling,CCW,1.0,Bower region,,,,1.5,CCW
+vid0028,0028_vid,0028_vid_evt_0011,03:24:39,03:24:50,368370,368700,Circling,CW,2.0,Bower region,,,,2.5,CW
+vid0028,0028_vid,0028_vid_evt_0012,03:24:56,03:25:08,368880,369240,Circling,CCW,4.0,Bower region,,,,4.0,CCW
+vid0028,0028_vid,0028_vid_evt_0013,03:25:27,03:25:47,369810,370410,Circling,CW,6.0,Bower region,,,,6.5,CW
+vid0028,0028_vid,0028_vid_evt_0014,03:30:19,03:30:23,378570,378690,Circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0028,0028_vid,0028_vid_evt_0015,03:31:13,03:31:21,380190,380430,Circling,CCW,2.0,Bower region,,,,2.5,CCW
+vid0028,0028_vid,0028_vid_evt_0016,03:31:29,03:31:43,380670,381090,Circling,CCW,4.0,Bower region,,,,2.5,CCW
+vid0028,0028_vid,0028_vid_evt_0017,03:31:49,03:31:54,381270,381420,Circling,CCW,2.0,Bower region,,,,1.5,CCW
+vid0028,0028_vid,0028_vid_evt_0018,03:32:29,03:32:36,382470,382680,Circling,CCW,3.0,Bower region,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0019,03:32:42,03:32:47,382860,383010,Circling,CCW,2.0,Bower region,,,,0.5,CCW
+vid0028,0028_vid,0028_vid_evt_0020,03:32:50,03:32:56,383100,383280,Circling,CCW,2.0,Bower region,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0021,03:33:02,03:33:21,383460,384030,Circling,CW,7.0,Bower region,,,,7.5,CW
+vid0028,0028_vid,0028_vid_evt_0022,03:37:05,03:37:11,390750,390930,Circling,CCW,1.5,Bower region,,,,1.0,CCW
+vid0028,0028_vid,0028_vid_evt_0023,03:37:37,03:37:43,391710,391890,Circling,CCW,1.5,Bower region,,,,1.5,CCW
+vid0028,0028_vid,0028_vid_evt_0024,03:38:00,03:38:12,392400,392760,Circling,CW,4.0,Bower region,,,,4.0,CW
+vid0028,0028_vid,0028_vid_evt_0025,03:38:22,03:38:27,393060,393210,Circling,CCW,1.0,Bower region,,,,1.5,CCW
+vid0028,0028_vid,0028_vid_evt_0026,03:38:36,03:38:49,393480,393870,Circling,CW,4.0,Bower region,,,,4.5,CW
+vid0028,0028_vid,0028_vid_evt_0027,03:39:05,03:39:20,394350,394800,Circling,CCW,5.0,Bower region,,,,5.0,CCW
+vid0028,0028_vid,0028_vid_evt_0028,03:39:33,03:39:42,395190,395460,Circling,CCW,3.5,Bower region,,Direction CCW --> CW --> CCW,Should be broken up into 3 distinct events,3.5,CCW
+vid0028,0028_vid,0028_vid_evt_0029,03:39:44,03:40:03,395520,396090,Circling,CW,6.0,Bower region,,,,7.0,CW
+vid0028,0028_vid,0028_vid_evt_0030,03:46:05,03:46:10,406950,407100,Circling,CCW,1.0,Bower region,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0031,03:46:37,03:46:49,407910,408270,Circling,CCW,4.0,Bower region,,,,4.0,CCW
+vid0028,0028_vid,0028_vid_evt_0032,03:52:24,03:52:27,418320,418410,Circling,CW,1.0,Bower region,,,,1.5,CW
+vid0028,0028_vid,0028_vid_evt_0033,03:53:34,03:53:42,420420,420660,Circling,CCW,2.0,Bower region,,,,2.5,CCW
+vid0028,0028_vid,0028_vid_evt_0034,03:53:54,03:54:07,421020,421410,Circling,CW,3.0,Bower region,,,,3.0,CW
+vid0028,0028_vid,0028_vid_evt_0035,03:54:45,03:54:53,422520,422790,Circling,CCW,1.5,Bower region,,,Definitely more than 1 turn. Almost completed 2nd turn. Should be either 1.5 or 2,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0036,03:55:14,03:55:21,423420,423630,Circling,CCW,2.0,Bower region,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0037,03:55:34,03:55:40,424020,424200,Circling,CCW,1.0,Bower region,,,,1.5,CCW
+vid0028,0028_vid,0028_vid_evt_0038,03:56:16,03:56:30,425280,425700,Circling,CW,4.0,Bower region,,,,4.5,CW
+vid0028,0028_vid,0028_vid_evt_0039,03:57:05,03:57:20,426750,427200,Circling,CW,4.0,Bower region,,,,4.5,CW
+vid0028,0028_vid,0028_vid_evt_0040,03:57:51,03:57:59,428130,428400,Circling,CW,3.0,Bower region,,,,2.0,CW
+vid0028,0028_vid,0028_vid_evt_0041,03:58:05,03:58:08,428550,428640,Circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0028,0028_vid,0028_vid_evt_0042,03:58:29,03:58:39,429270,429570,Circling,CCW,3.0,Bower region,,,,3.0,CCW
+vid0028,0028_vid,0028_vid_evt_0043,03:59:30,03:59:42,431100,431460,Circling,CW,3.0,Bower region,,,,3.5,CW
+vid0028,0028_vid,0028_vid_evt_0044,03:59:49,04:00:08,431670,432240,Circling,CCW,6.5,Bower region,,"6 or 7 circles, second review needed",7th turn is not complete,6.0,CCW
+vid0028,0028_vid,0028_vid_evt_0045,04:00:24,04:00:36,432720,433080,Circling,CCW,3.0,Bower region,,,,3.5,CCW
+vid0028,0028_vid,0028_vid_evt_0046,04:01:38,04:01:55,434940,435450,Circling,CW,5.0,Bower region,,,,5.5,CW
+vid0028,0028_vid,0028_vid_evt_0047,04:02:32,04:02:43,436560,436890,Circling,CW,3.0,Bower region,,,,3.5,CW
+vid0028,0028_vid,0028_vid_evt_0048,04:02:53,04:03:02,437190,437460,Circling,CCW,2.0,Bower region,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0049,04:04:07,04:04:29,439410,440070,Circling,CW,6.0,Bower region,,,,6.5,CW
+vid0028,0028_vid,0028_vid_evt_0050,04:05:30,04:05:44,441900,442320,Circling,CCW,4.0,Bower region,,,,4.5,CCW
+vid0028,0028_vid,0028_vid_evt_0051,04:06:57,04:07:02,444480,444660,Circling,CW,1.0,Bower region,,,,1.0,CW
+vid0028,0028_vid,0028_vid_evt_0052,04:07:28,04:07:37,445440,445710,Circling,CW,2.0,Bower region,,,,2.0,CW
+vid0028,0028_vid,0028_vid_evt_0053,04:09:24,04:09:42,448920,449460,Circling,CCW,5.0,Bower region,,,,4.0,CCW
+vid0028,0028_vid,0028_vid_evt_0054,04:10:20,04:10:41,450600,451230,Circling,CW,6.0,Bower region,,,,6.0,CW
+vid0028,0028_vid,0028_vid_evt_0055,04:16:55,04:17:06,462450,462780,Circling,CW,2.0,Bower region,,,,2.5,CW
+vid0028,0028_vid,0028_vid_evt_0056,04:18:45,04:18:55,465750,466050,Circling,CW,2.0,Bower region,,,,2.5,CW
+vid0028,0028_vid,0028_vid_evt_0057,04:19:03,04:19:13,466290,466590,Circling,CW,3.0,Bower region,,,,2.5,CW
+vid0028,0028_vid,0028_vid_evt_0058,04:19:30,04:19:58,466920,467940,Circling,CCW,8.5,Bower region,,"event may have been interrupted after first circle, 2nd reviewer check","Event got interrupted before the 1st circle completed. Hence, the span start time should be taken from 4:19:30 instead of 4:19:24.
+9th turn didn't complete fully",10.0,CCW
+vid0028,0028_vid,0028_vid_evt_0059,04:25:18,04:25:32,477540,477960,Circling,CW,4.0,Bower region,,,,3.5,CW
+vid0028,0028_vid,0028_vid_evt_0060,04:25:41,04:26:04,478230,478920,Circling,CW,7.0,Bower region,,,,7.0,CW
+vid0028,0028_vid,0028_vid_evt_0061,04:31:49,04:32:09,489270,489870,Circling,CCW,6.0,Bower region,,,,6.0,CCW
+vid0028,0028_vid,0028_vid_evt_0062,04:32:26,04:32:33,490380,490590,Circling,CCW,2.0,Bower region,,,,2.0,CCW
+vid0028,0028_vid,0028_vid_evt_0063,04:32:55,04:33:10,491250,491700,Circling,CW,4.0,Bower region,,,,4.0,CW
+vid0028,0028_vid,0028_vid_evt_0064,04:40:02,04:40:23,504060,504690,Circling,CW,6.0,Bower region,,,,6.5,CW
+vid0028,0028_vid,0028_vid_evt_0065,04:40:32,04:40:59,504960,505770,Circling,CW,8.0,Bower region,,,,8.5,CW
+vid0028,0028_vid,0028_vid_evt_0066,04:43:17,04:43:30,509910,510300,Circling,CCW,3.0,Bower region,,,,4.0,CCW
+vid0028,0028_vid,0028_vid_evt_0067,04:43:36,04:43:46,510360,510780,Circling,CW,2.5,Bower region,,2nd review needed,"Initial movements are not circular in nature. It's moving along the edges of a rhombus. Actual circular motion starts from 4:43:36, not 4:43:32. Third turn was not fully completed",3.5,CW
+vid0028,0028_vid,0028_vid_evt_0068,04:43:58,04:44:17,511140,511710,Circling,CW,5.0,Bower region,,,,5.0,CW
+vid0028,0028_vid,0028_vid_evt_0069,04:46:14,04:46:18,515220,515400,Circling,CW,1.0,Bower region,,,,1.0,CW
+vid0028,0028_vid,0028_vid_evt_0070,04:46:28,04:46:55,515640,516450,Circling,CW,8.0,Bower region,,,,8.0,CW
+vid0028,0028_vid,0028_vid_evt_0071,04:49:03,04:49:11,520290,520530,Circling,CW,1.5,Bower region,,,The 2nd turn is almost completed. I would have accepted this as 2 turns as well; but marking 1.5,2.0,CW
+vid0028,0028_vid,0028_vid_evt_0072,04:49:25,04:49:44,520950,521520,Circling,CW,5.0,Bower region,,,,4.5,CW
+vid0028,0028_vid,0028_vid_evt_0073,04:52:02,04:52:30,525660,526500,circling,CCW,9.0,Bower region,,,NEW; detected by Stage 1 detector,8.0,CCW
+vid0028,0028_vid,0028_vid_evt_0074,04:57:46,04:57:56,535980,536280,circling,CCW,2.5,Bower region,,,NEW; detected by Stage 1 detector,2.5,CCW
+vid0028,0028_vid,0028_vid_evt_0075,04:58:03,04:58:09,536490,536670,circling,CW,1.5,Bower region,,,NEW; detected by Stage 1 detector,1.5,CW
+vid0028,0028_vid,0028_vid_evt_0076,05:02:57,05:03:13,545310,545790,circling,CCW,5.0,Bower region,,,,4.0,CCW
+vid0028,0028_vid,0028_vid_evt_0077,05:04:17,05:04:30,547710,548100,circling,CW,3.0,Bower region,,,,3.0,CW
+vid0028,0028_vid,0028_vid_evt_0078,05:10:46,05:10:52,559380,559560,circling,CW,1.5,Bower region,,,"Completed the 2nd turn partially, and then switched rotation direction, but circling bout ended (female moved away)",1.5,CW
+vid0028,0028_vid,0028_vid_evt_0079,05:12:30,05:12:42,562500,562860,circling,CCW,4.0,Bower region,,,,3.0,CCW
+vid0028,0028_vid,0028_vid_evt_0080,05:21:39,05:21:43,578970,579090,circling,CW,1.0,Bower region,,,,1.0,CW
+vid0028,0028_vid,0028_vid_evt_0081,05:25:05,05:25:10,585150,585300,circling,CW,1.0,Bower region,,,,1.0,CW
+vid0028,0028_vid,0028_vid_evt_0082,06:36:06,06:36:17,712980,713310,circling,CCW,3.5,Bower region,,,Should be 3.5 turns,3.5,CCW
+vid0031,0031_vid,0031_vid_evt_0001,00:54:29,00:54:39,98070,98370,circling,CCW,2.0,Bower region,Quivering at the start and during circling,,,1.5,CCW
+vid0031,0031_vid,0031_vid_evt_0002,00:54:58,00:55:07,98940,99210,circling,CW,2.0,Bower region,Quivering during circling,,,2.0,CW
+vid0031,0031_vid,0031_vid_evt_0003,01:06:37,01:07:01,119910,120630,circling,CCW,6.0,Bower region,Quivering at the start and during circling,,,5.5,CCW
+vid0031,0031_vid,0031_vid_evt_0004,01:07:30,01:07:36,121500,121680,circling,CCW,2.0,Bower region,,,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0005,01:08:19,01:09:02,122970,124260,circling,CCW,10.0,Bower region,,,,8.5,CCW
+vid0031,0031_vid,0031_vid_evt_0006,01:09:07,01:09:13,124410,124590,circling,CCW,1.5,Bower region,,2nd turn partially completed,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0007,01:09:15,01:09:21,124650,124830,circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0008,01:09:24,01:09:34,124920,125220,circling,CCW,2.5,Bower region,,3rd turn partially completed,,2.0,CCW
+vid0031,0031_vid,0031_vid_evt_0009,01:12:13,01:12:22,129990,130260,circling,CW,1.5,Bower region,,,,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0010,01:16:45,01:17:02,138150,138660,circling,CW,3.5,Bower region,,,,2.5,CW
+vid0031,0031_vid,0031_vid_evt_0011,01:17:21,01:17:28,139230,139440,circling,CW,2.0,Bower region,,,,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0012,01:39:20,01:39:32,178800,179160,circling,CW,2.0,Bower region,,,,1.5,CW
+vid0031,0031_vid,0031_vid_evt_0013,01:40:20,01:40:51,180600,181530,circling,CCW,5.0,Bower region,,,,4.5,CCW
+vid0031,0031_vid,0031_vid_evt_0014,01:42:07,01:43:01,183810,185430,circling,CCW,12.0,Bower region,,,,12.0,CCW
+vid0031,0031_vid,0031_vid_evt_0015,01:45:13,01:45:23,189390,189690,circling,CW,3.0,Bower region,,,,2.5,CW
+vid0031,0031_vid,0031_vid_evt_0016,01:56:55,01:57:01,210450,210630,circling,CCW,1.0,Bower region,The male fish chased the female one as soon as the bout ended,,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0017,01:58:14,01:58:18,212820,212940,circling,CW,1.0,Bower region,Intense quivering precedes circling,,,0.5,CW
+vid0031,0031_vid,0031_vid_evt_0018,01:59:15,01:59:31,214650,215130,circling,CCW,4.0,Bower region,Preceded by 1 partial CCW turn,,,3.5,CCW
+vid0031,0031_vid,0031_vid_evt_0019,02:01:44,02:02:11,219120,219930,circling,CCW,6.0,Bower region,Failed circling attempt precedes this by 4s,,,5.0,CCW
+vid0031,0031_vid,0031_vid_evt_0020,02:17:13,02:17:30,246990,247500,circling,CCW,4.0,Bower region,,,,3.5,CCW
+vid0031,0031_vid,0031_vid_evt_0021,02:17:41,02:18:14,247830,248820,circling,CCW,9.0,Bower region,,,"If direction switches are counted in the same event, this would begin @ 2:17:35",8.0,CCW
+vid0031,0031_vid,0031_vid_evt_0022,02:26:02,02:26:13,262860,263190,circling,CCW,3.0,Bower region,,,Circling starts earlier @ 2:26:02,3.0,CCW
+vid0031,0031_vid,0031_vid_evt_0023,02:26:25,02:26:29,263550,263670,circling,CW,1.0,Bower region,,,Circling may be incomplete,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0024,02:27:04,02:27:11,264720,264930,circling,CW,2.0,Bower region,,,,2.0,CW
+vid0031,0031_vid,0031_vid_evt_0025,02:27:12,02:27:16,264960,265080,circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0026,02:27:32,02:27:52,265560,266160,circling,CCW,6.0,Bower region,,,,4.0,CCW
+vid0031,0031_vid,0031_vid_evt_0027,02:28:15,02:28:21,266850,267030,circling,CW,2.0,Bower region,,,,1.5,CW
+vid0031,0031_vid,0031_vid_evt_0028,02:28:30,02:28:36,267300,267480,circling,CW,2.0,Bower region,,,Additional circling spanning 2:28:40 - 2:28:48,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0029,02:28:40,02:28:48,267600,267840,circling,CW,2.0,Bower region,,,,2.0,CW
+vid0031,0031_vid,0031_vid_evt_0030,02:29:30,02:29:39,269100,269370,circling,CW,2.5,Bower region,,3rd turn left incomplete,,2.5,CW
+vid0031,0031_vid,0031_vid_evt_0031,02:29:42,02:29:47,269460,269610,circling,CW,2.0,Bower region,,,,1.5,CW
+vid0031,0031_vid,0031_vid_evt_0032,02:29:50,02:29:57,269700,269910,circling,CW,3.0,Bower region,,,,2.0,CW
+vid0031,0031_vid,0031_vid_evt_0033,02:30:10,02:30:14,270300,270420,circling,CW,2.0,Bower region,,,,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0034,02:30:18,02:30:30,270540,270900,circling,CW,4.0,Bower region,,,,3.5,CW
+vid0031,0031_vid,0031_vid_evt_0035,02:30:33,02:30:43,270990,271290,circling,CW,2.5,Bower region,,,,3.0,CW
+vid0031,0031_vid,0031_vid_evt_0036,02:30:45,02:31:00,271350,271800,circling,CCW,4.0,Bower region,,,,3.5,CCW
+vid0031,0031_vid,0031_vid_evt_0037,02:31:15,02:31:18,272250,272340,circling,CCW,1.0,Bower region,,,,0.5,CCW
+vid0031,0031_vid,0031_vid_evt_0038,02:31:21,02:31:31,272430,272730,circling,CCW,2.5,Bower region,,3rd turn left incomplete,,2.0,CCW
+vid0031,0031_vid,0031_vid_evt_0039,02:31:35,02:31:38,272850,272940,circling,CW,1.0,Bower region,,,,0.5,CW
+vid0031,0031_vid,0031_vid_evt_0040,02:32:00,02:32:38,273600,274740,circling,CCW,10.0,Bower region,,,,9.0,CCW
+vid0031,0031_vid,0031_vid_evt_0041,02:32:48,02:32:52,275040,275160,circling,CCW,1.0,Bower region,,,3/4 circle complete - incomplete,0.5,CCW
+vid0031,0031_vid,0031_vid_evt_0042,02:33:46,02:33:49,276780,276870,circling,CW,1.0,Bower region,,Just about completed full circle,,0.5,CW
+vid0031,0031_vid,0031_vid_evt_0043,02:34:17,02:34:52,277710,278760,circling,CCW,8.5,Bower region,,9th circle was not fully completed,,7.5,CCW
+vid0031,0031_vid,0031_vid_evt_0044,02:37:56,02:38:28,284280,285240,circling,CCW,7.0,Bower region,,,,6.0,CCW
+vid0031,0031_vid,0031_vid_evt_0045,02:38:52,02:39:07,285960,286410,circling,CCW,3.5,Bower region,,,,3.5,CCW
+vid0031,0031_vid,0031_vid_evt_0046,02:39:40,02:39:44,287400,287520,circling,CW,1.0,Bower region,,,,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0047,02:41:22,02:42:10,290460,291900,circling,CCW,14.0,Bower region,,,,11.5,CCW
+vid0031,0031_vid,0031_vid_evt_0048,02:45:13,02:45:28,297390,297840,circling,CCW,3.0,Bower region,,,,3.5,CCW
+vid0031,0031_vid,0031_vid_evt_0049,02:45:47,02:45:50,298410,298500,circling,CW,1.0,Bower region,,,2 incomplete circles in different directions,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0050,02:47:08,02:47:28,300840,301440,circling,CW,4.5,Bower region,,5th turn not completed,,4.0,CW
+vid0031,0031_vid,0031_vid_evt_0051,02:48:07,02:48:34,302610,303420,circling,CCW,7.0,Bower region,,,Additional circling spanning 2:53:10 - 2:53:14,6.5,CCW
+vid0031,0031_vid,0031_vid_evt_0052,02:53:10,02:53:14,311700,311820,circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0053,02:53:34,02:53:41,312420,312630,circling,CW,2.0,Bower region,,,,2.0,CW
+vid0031,0031_vid,0031_vid_evt_0054,02:53:50,02:54:02,312900,313260,circling,CCW,3.0,Bower region,End was interrupted by other fishes; male quickly switched to bower protection mode,,,1.5,CCW
+vid0031,0031_vid,0031_vid_evt_0055,02:54:42,02:54:53,314460,314790,circling,CCW,2.5,Bower region,3rd turn was interrupted by other fish,,,2.0,CCW
+vid0031,0031_vid,0031_vid_evt_0056,02:55:17,02:55:34,315510,316020,circling,CW,4.0,Bower region,,,,4.0,CW
+vid0031,0031_vid,0031_vid_evt_0057,02:56:06,02:56:10,316980,317100,circling,CCW,1.0,Bower region,,Just about completed full circle,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0058,02:56:16,02:56:21,317280,317430,circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0059,02:56:38,02:56:59,317940,318570,circling,CW,5.0,Bower region,,,,5.0,CW
+vid0031,0031_vid,0031_vid_evt_0060,02:57:25,02:58:08,319350,320640,circling,CCW,9.5,Bower region,,10th turn was not fully completed,,7.0,CCW
+vid0031,0031_vid,0031_vid_evt_0061,02:59:30,02:59:35,323100,323250,circling,CCW,1.0,Bower region,,,,1.0,CCW
+vid0031,0031_vid,0031_vid_evt_0062,03:00:03,03:00:46,324090,325380,circling,CCW,10.5,Bower region,,Did not complete 11th turn,,8.5,CCW
+vid0031,0031_vid,0031_vid_evt_0063,03:03:34,03:03:38,330420,330540,circling,CW,1.0,Bower region,,Just about completes a full circle,,1.0,CW
+vid0031,0031_vid,0031_vid_evt_0064,03:07:09,03:07:41,336870,337830,circling,CCW,7.0,Bower region,,,,7.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0001,00:08:42,00:08:47,15675,15806,Circling,CCW,1.5,bower,,,,1.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0002,00:11:35,00:11:38,20845,20948,Circling,CCW,1.0,bower,,Fish elevated as they finished the behavior,,0.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0003,00:33:04,00:33:24,59522,60118,Circling,CCW,4.5,bower, ,,,3.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0004,01:48:19,01:48:27,194978,195204,Circling,CW,1.5,bower,,,,2.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0005,01:59:50,01:59:57,215693,215916,Circling,CW,1.0,bower,,,,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0006,02:07:21,02:07:24,229225,229314,Circling,CCW,1.0,bower,,Fish elevated as they finished the behavior,,0.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0007,02:55:27,02:55:30,315809,315901,Circling,CCW,1.0,bower,,,,0.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0008,02:56:39,02:57:12,317979,318951,Circling,CW,7.0,bower,,,,7.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0009,03:01:41,03:02:21,327044,328216,Circling,CCW,9.0,bower,,,,9.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0010,03:02:26,03:02:47,328384,329008,Circling,CCW,4.0,bower,,"Female interrupted stlightly after the 3rd circle, but then immediately completed a 4th",,4.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0011,03:12:21,03:12:51,346239,347119,Circling,CW,6.0,bower,,,,6.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0012,03:12:57,03:13:07,347302,347614,Circling,CW,2.0,bower,,,,2.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0013,03:13:52,03:14:04,348958,349317,Circling,CCW,2.0,bower,,,,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0014,03:16:25,03:16:41,353552,354015,Circling,CW,2.5,bower,,,"Should start from 3:16:25; Discarding first circle at 3:16:20, because they break off after half a turn and then re-position themselves.",2.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0015,03:16:53,03:17:23,354377,355303,Circling,CCW,5.0,bower,,,,5.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0016,03:17:46,03:17:59,355985,356364,Circling,CCW,2.5,bower,,,,1.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0017,03:18:06,03:18:14,356593,356819,Circling,CCW,1.5,bower,,,,1.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0018,03:18:43,03:19:01,357685,358225,Circling,CCW,3.0,bower,,,,3.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0019,03:19:30,03:19:37,359087,359322,Circling,CW,1.5,bower,,,,1.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0020,03:20:20,03:20:40,360604,361197,Circling,CW,3.5,bower,,,,3.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0021,03:21:01,03:21:22,361828,362458,Circling,CCW,3.5,bower,,,,3.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0022,03:21:48,03:21:57,363229,363502,Circling,CCW,2.0,bower,,,,1.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0023,03:22:21,03:23:17,364229,365913,Circling,CCW,11.0,bower,,,,11.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0024,03:23:38,03:24:13,366525,367575,Circling,CW,8.0,bower,,,,7.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0025,03:24:52,03:25:10,368761,369306,Circling,CCW,3.5,bower,,,,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0026,03:25:36,03:25:41,370079,370233,Circling,CCW,1.0,bower,,,Check end frame again. I think it should be around timestamp 3:25:41,0.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0027,03:25:58,03:26:24,370740,371523,Circling,CCW,4.5,bower,,,,3.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0028,03:27:00,03:27:23,372588,373300,Circling,CW,5.0,bower,,,,4.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0029,03:28:11,03:28:47,374733,375816,Circling,CCW,6.0,bower,,,,6.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0030,03:29:41,03:30:21,377419,378618,Circling,CCW,7.0,bower,,,,6.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0031,03:34:18,03:35:04,385751,387117,Circling,CW,10.0,bower,,,,8.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0032,03:35:18,03:35:24,387546,387725,Circling,CCW,1.0,bower,,,,0.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0033,03:35:49,03:36:30,388483,389696,Circling,CCW,7.0,bower,,,,7.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0034,03:38:21,03:39:00,393032,394186,Circling,CCW,7.0,bower,,,,6.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0035,03:39:00,03:39:30,394213,395098,Circling,CW,5.0,bower,,,,4.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0036,03:40:16,03:40:55,396483,397638,Circling,CW,7.0,bower,,,,7.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0037,03:42:07,03:42:30,399796,400509,Circling,CW,5.0,bower,,,,4.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0038,03:43:50,03:44:24,402906,403917,Circling,CCW,6.0,bower,,,,5.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0039,03:44:53,03:45:28,404776,405831,Circling,CW,7.0,bower,,,,7.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0040,03:48:30,03:48:37,411288,411512,Circling,CW,1.0,bower,,,,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0041,03:49:18,03:49:56,412726,413892,Circling,CW,8.0,bower,,,,8.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0042,03:57:20,03:57:47,427187,428022,Circling,CCW,2.5,bower,,,,2.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0043,03:58:11,03:58:32,428739,429369,Circling,CCW,3.0,bower,,,,2.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0044,03:59:49,04:00:20,431674,432586,Circling,CW,4.0,bower,,,,4.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0045,04:01:40,04:02:07,435006,435800,Circling,CCW,2.5,bower,,,I don't think the 3rd turn is complete when you look at its position in the start frame. Around 90% turn is complete. Should be 2.5,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0046,04:03:27,04:03:49,438209,438863,Circling,CW,3.0,bower,,,,3.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0047,04:05:41,04:06:20,442229,443411,Circling,CW,5.5,bower,,,,4.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0048,04:10:03,04:10:24,450094,450726,Circling,CW,3.0,bower,,,,3.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0049,04:11:55,04:12:05,453450,453737,Circling,CW,1.0,bower,,,,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0050,04:12:10,04:12:19,453899,454179,Circling,CCW,1.0,bower,,,,1.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0051,04:13:17,04:13:32,455902,456350,Circling,CCW,2.0,bower,,,,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0052,04:13:37,04:13:58,456497,457152,Circling,CW,3.0,bower,,,,3.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0053,04:14:54,04:15:20,458818,459609,Circling,CCW,3.0,bower,,,,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0054,04:16:27,04:16:44,461611,462133,Circling,CCW,2.0,bower,,,,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0055,04:21:17,04:21:27,470321,470612,Circling,CW,1.0,bower,,,,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0056,04:24:11,04:24:23,475516,475890,Circling,CCW,1.0,bower,,,,0.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0057,04:43:22,04:44:17,510071,511707,Circling,CCW,10.0,bower,,,,9.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0058,04:46:12,04:46:28,515160,515656,Circling,CCW,3.0,bower,,Fish elevated as they finished the behavior,The bout was already over by 4:46:28,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0059,04:47:10,04:48:46,516908,519774,Circling,CW,20.5,bower,,,,19.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0060,04:49:34,04:49:41,521225,521430,Circling,CW,1.5,bower,,"The male completed the 2nd circle, but the female did not",,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0061,04:51:07,04:51:29,524023,524659,Circling,CW,4.5,bower,,,,4.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0062,04:55:42,04:56:27,532272,533610,Circling,CCW,8.0,bower,,,,7.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0063,04:56:54,04:57:07,534409,534812,Circling,CW,3.0,bower,,,,3.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0064,04:57:32,04:57:37,535573,535711,Circling,CW,1.5,bower,,,,1.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0065,04:58:25,04:58:45,537164,537746,Circling,CW,5.5,bower,,,"Although 6 turns are completed, the 6th turn is with the intent of chasing and not typical courtship behavior. The female fish had broken off the bout. Hence, not labelling this as 6, but I guess, a half turn was made. So, should have been 5.5 ideally",5.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0066,05:01:36,05:01:46,542886,543191,Circling,CW,1.0,bower,,,,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0067,05:11:16,05:12:01,560280,561641,Circling,CCW,8.0,bower,,,,7.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0068,05:12:29,05:12:45,562480,562951,Circling,CCW,2.0,bower,,,,1.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0069,05:14:11,05:15:04,565535,567112,Circling,CCW,9.0,bower,,,,8.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0070,05:16:10,05:16:50,569110,570299,Circling,CCW,6.5,bower,,,,6.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0071,05:17:08,05:17:18,570839,571133,Circling,CCW,1.5,bower,,,,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0072,05:17:42,05:18:09,571848,572665,Circling,CCW,4.5,bower,,,,4.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0073,05:19:04,05:19:35,574322,575235,Circling,CCW,4.5,bower,,,,2.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0074,05:20:02,05:20:11,576048,576329,Circling,CCW,1.0,bower,,,,1.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0075,05:20:26,05:20:42,576779,577256,Circling,CW,2.5,bower,,,,2.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0076,05:20:52,05:21:19,577569,578375,Circling,CW,5.5,bower,,,,5.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0077,05:22:56,05:23:19,581286,581963,Circling,CW,4.0,bower,,,,4.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0078,05:23:33,05:24:47,582385,584602,Circling,CW,13.5,bower,,,,13.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0079,05:25:53,05:26:10,586603,587093,Circling,CW,2.5,bower,,,,1.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0080,05:26:49,05:27:08,588269,588838,Circling,CCW,2.5,bower,,,,3.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0081,05:27:28,05:27:47,589450,589997,Circling,CCW,2.5,bower,,,,1.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0082,05:28:11,05:28:35,590731,591435,Circling,CCW,4.5,bower,,,,4.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0083,05:28:57,05:29:11,592122,592518,Circling,CCW,3.0,bower,,,,2.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0084,05:30:00,05:30:03,594003,594102,Circling,CCW,1.0,bower,,,,0.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0085,05:32:03,05:32:10,597692,597886,Circling,CCW,1.0,bower,,,,1.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0086,05:32:24,05:33:18,598325,599938,Circling,CCW,9.5,bower,,,,8.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0087,05:33:48,05:33:58,600852,601152,Circling,CCW,2.0,bower,,,,2.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0088,05:37:37,05:37:48,607721,608029,Circling,CCW,1.0,bower,,,,1.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0089,05:37:53,05:38:15,608189,608846,Circling,CCW,3.5,bower,,,,3.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0090,05:38:24,05:38:39,609115,609571,Circling,CCW,3.0,bower,,,,2.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0091,05:39:55,05:40:06,611864,612188,Circling,CW,1.5,bower,,,,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0092,05:40:20,05:40:39,612604,613173,Circling,CW,3.5,bower,,,,2.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0093,05:40:44,05:41:01,613332,613843,Circling,CW,3.5,bower,,,,3.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0094,05:41:21,05:41:28,614440,614653,Circling,CW,2.0,bower,,,,2.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0095,05:44:54,05:45:14,620811,621432,Circling,CW,3.5,bower,,,,2.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0096,05:50:57,05:51:18,631709,632345,Circling,CW,3.5,bower,,,,3.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0097,05:53:33,05:53:54,636399,637029,Circling,CCW,4.0,bower,,,,4.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0098,06:06:55,06:07:49,660444,662077,Circling,CW,12.0,bower,,,,12.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0099,06:08:26,06:08:55,663180,664064,Circling,CW,4.5,bower,,,,4.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0100,06:09:21,06:09:56,664844,665879,Circling,CW,6.0,bower,,,,6.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0101,06:10:43,06:11:41,667297,669030,Circling,CW,11.0,bower,,,,10.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0102,06:12:23,06:12:31,670304,670525,Circling,CCW,1.0,bower,,,,1.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0103,06:13:02,06:13:23,671458,672105,Circling,CW,3.5,bower,,,,3.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0104,06:14:16,06:15:00,673680,674991,Circling,CW,7.5,bower,,,,7.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0105,06:15:16,06:15:27,675472,675798,Circling,CW,1.5,bower,,,"2nd turn had not been completed by the end timestamp; So, this should be 1.5",1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0106,06:21:04,06:21:25,685915,686556,Circling,CCW,3.0,bower,,,,3.0,CCW
+vid0037,0037_vid,vid8-v0037_evt_0107,06:24:43,06:25:04,692492,693116,Circling,CW,3.0,bower,,,,3.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0108,06:29:16,06:29:23,700683,700900,Circling,CW,1.0,Away from bower (center-left),,,,1.0,CW
+vid0037,0037_vid,vid8-v0037_evt_0109,06:38:04,06:38:16,716519,716893,Circling,CW,2.0,bower,,,,2.5,CW
+vid0037,0037_vid,vid8-v0037_evt_0110,07:20:14,07:20:44,792406,793330,Circling,CCW,8.0,bower,,,,6.5,CCW
+vid0037,0037_vid,vid8-v0037_evt_0111,07:34:39,07:35:33,818363,820001,Circling,CW,11.5,bower,,,,11.5,CW

@@ -17,8 +17,8 @@ Outputs (under <out_dir>/<video_stem>/):
   direction_on_predicted.csv  # per-matched-pred direction accuracy
   metrics_summary.json        # mAP, F1@k, edit score, direction accuracy
 
-Usage:
-  python pipeline.py --video <path.mp4> --annotations <path.csv> \
+Usage (from the repository root):
+  python models/optical-flow/pipeline.py --video <path.mp4> --annotations <path.csv> \
       --out <dir> [--mode gt_span|predicted_span|both] \
       [--start-frame N --end-frame M] [--skip-flow]
 """
@@ -34,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import flow, detect, evaluate as evl  # noqa: E402
 
+import cv2
 import numpy as np
 import pandas as pd
 
@@ -84,7 +85,6 @@ def load_annotations(csv_path: Path, start_frame: int, end_frame: int) -> list[d
 
 def ensure_flow(video_path: Path, flow_parquet: Path,
                 start_frame: int, end_frame: int,
-                fps: float,
                 frame_stride: int = 1,
                 motion_gate: float = 0.0,
                 skip_flow: bool = False) -> pd.DataFrame:
@@ -142,9 +142,7 @@ def run_predicted_span_mode(df_flow: pd.DataFrame, gts: list[dict],
                              fps: float, out_dir: Path) -> dict:
     """Full detector + event-level evaluation of spans and direction."""
     ev_list = detect.detect_events(df_flow, fps=fps, **DETECTOR_CFG)
-    preds = [{'start_frame': e.start_frame, 'end_frame': e.end_frame,
-              'direction':   e.direction,   'score':     e.score}
-             for e in ev_list]
+    preds = [e.to_dict() for e in ev_list]
     pd.DataFrame(preds).to_csv(out_dir / 'predictions.csv', index=False)
 
     # ---- Span detection metrics ----
@@ -205,7 +203,6 @@ def main():
 
     end_frame = args.end_frame
     if end_frame is None:
-        import cv2
         cap = cv2.VideoCapture(str(args.video))
         end_frame = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         cap.release()
@@ -217,10 +214,10 @@ def main():
     pd.DataFrame(gts).to_csv(out_dir / 'gt.csv', index=False)
 
     df_flow = ensure_flow(args.video, out_dir / 'flow.parquet',
-                           args.start_frame, end_frame, args.fps,
-                           frame_stride=args.frame_stride,
-                           motion_gate=args.motion_gate,
-                           skip_flow=args.skip_flow)
+                          args.start_frame, end_frame,
+                          frame_stride=args.frame_stride,
+                          motion_gate=args.motion_gate,
+                          skip_flow=args.skip_flow)
     effective_fps = args.fps / max(1, args.frame_stride)
 
     summary = dict(video=args.video.name,

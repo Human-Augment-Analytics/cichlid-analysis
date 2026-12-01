@@ -1,14 +1,12 @@
-"""Event-level evaluation metrics (Step 3).
+"""Event-level evaluation metrics for span detection and rotation direction.
 
-Two things live here:
-  - mAP @ tIoU family (span-detection metric)
-  - direction accuracy, both on predicted spans and on GT spans (the latter
-    isolates the direction-prediction algorithm from boundary errors)
+Metrics provided:
+  - `ap_at_tiou`, `f1_at_k`, `segmental_edit_score` (span-detection metrics)
+  - `direction_accuracy_on_matched_preds` (direction accuracy on matched spans)
 """
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 
 
 def temporal_iou(a_start: float, a_end: float,
@@ -19,48 +17,11 @@ def temporal_iou(a_start: float, a_end: float,
 
 
 # -----------------------------------------------------------------------------
-# Precision / recall / F1 at a single tIoU (thresholded)
-# -----------------------------------------------------------------------------
-
-def event_prf_at_tiou(preds: list[dict], gts: list[dict],
-                      tiou_thr: float) -> dict:
-    """Greedy matching, preds sorted by `score` descending.
-
-    pred / gt dicts must have keys: start_frame, end_frame, score (preds only).
-    """
-    preds_sorted = sorted(preds, key=lambda p: -p.get('score', 0.0))
-    matched = set()
-    tp = fp = 0
-    for p in preds_sorted:
-        best_iou, best_j = 0.0, -1
-        for j, g in enumerate(gts):
-            if j in matched:
-                continue
-            v = temporal_iou(p['start_frame'], p['end_frame'],
-                             g['start_frame'], g['end_frame'])
-            if v > best_iou:
-                best_iou, best_j = v, j
-        if best_iou >= tiou_thr and best_j >= 0:
-            tp += 1
-            matched.add(best_j)
-        else:
-            fp += 1
-    fn = len(gts) - tp
-    prec = tp / (tp + fp) if (tp + fp) else 0.0
-    rec  = tp / (tp + fn) if (tp + fn) else 0.0
-    f1   = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
-    return dict(tiou=tiou_thr, tp=tp, fp=fp, fn=fn,
-                precision=prec, recall=rec, f1=f1)
-
-
-# -----------------------------------------------------------------------------
 # mAP @ tIoU (VOC-style AP with all-points interpolation)
 # -----------------------------------------------------------------------------
 
 def ap_at_tiou(preds: list[dict], gts: list[dict], tiou_thr: float) -> float:
-    if not gts:
-        return 0.0
-    if not preds:
+    if not gts or not preds:
         return 0.0
     preds_sorted = sorted(preds, key=lambda p: -p.get('score', 0.0))
     matched = set()
@@ -90,49 +51,6 @@ def ap_at_tiou(preds: list[dict], gts: list[dict], tiou_thr: float) -> float:
     for i in range(len(prec) - 1, 0, -1):
         prec[i - 1] = max(prec[i - 1], prec[i])
     return float(np.sum((rec[1:] - rec[:-1]) * prec[1:]))
-
-
-def map_at_tious(preds: list[dict], gts: list[dict],
-                 tious: list[float] = (0.1, 0.3, 0.5, 0.7, 0.9)) -> pd.DataFrame:
-    rows = [{'tIoU': t, 'AP': ap_at_tiou(preds, gts, t)} for t in tious]
-    rows.append({'tIoU': 'mean', 'AP': float(np.mean([r['AP'] for r in rows]))})
-    return pd.DataFrame(rows)
-
-
-# -----------------------------------------------------------------------------
-# Direction accuracy
-# -----------------------------------------------------------------------------
-
-def direction_accuracy_on_gt(df_flow_by_clip: dict,
-                             gt_events: list[dict],
-                             direction_fn,
-                             activity_thr: float = 300) -> dict:
-    """Evaluate direction prediction using **ground-truth** spans.
-
-    gt_events: dicts with keys start_frame, end_frame, direction, clip (stem).
-    direction_fn: callable(df_flow, start_frame, end_frame, activity_thr) -> str.
-
-    Spans are expected in whichever frame coord system matches `df_flow`
-    (e.g., clip-local). The caller ensures consistency.
-    """
-    rows = []
-    for g in gt_events:
-        df = df_flow_by_clip.get(g['clip'])
-        if df is None:
-            rows.append(dict(**g, predicted=None, correct=None))
-            continue
-        pred = direction_fn(df, g['start_frame'], g['end_frame'],
-                            activity_thr=activity_thr)
-        rows.append(dict(**g, predicted=pred,
-                         correct=(pred == g['direction']) if pred else None))
-    out = pd.DataFrame(rows)
-    scored = out.dropna(subset=['correct'])
-    acc = float(scored['correct'].mean()) if len(scored) else float('nan')
-    return dict(per_event=out,
-                accuracy=acc,
-                correct=int(scored['correct'].sum()) if len(scored) else 0,
-                scored=len(scored),
-                total=len(out))
 
 
 # -----------------------------------------------------------------------------

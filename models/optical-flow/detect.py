@@ -1,4 +1,4 @@
-"""Rule-based event proposer + direction scorer (Step 3).
+"""Rule-based event proposer + direction scorer (Method A).
 
 Operates on the per-frame flow-score DataFrame produced by `flow.process_clip`.
 
@@ -17,7 +17,6 @@ be used for ranking (mAP) rather than for an absolute probability.
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
-from typing import Iterable
 
 import numpy as np
 import pandas as pd
@@ -250,13 +249,3 @@ def direction_on_span(df_flow: pd.DataFrame,
     if m == 0:
         return None
     return 'CW' if m > 0 else 'CCW'
-
-
-# -----------------------------------------------------------------------------
-# Helpers for converting between clip-local and video-global frames
-# -----------------------------------------------------------------------------
-
-def shift_events(events: Iterable[Event], offset: int) -> list[Event]:
-    """Return events with start/end frames offset by `offset`."""
-    return [Event(e.start_frame + offset, e.end_frame + offset,
-                  e.direction, e.score) for e in events]

@@ -7,7 +7,7 @@ main pipeline under `models/optical-flow/`.
 Pipeline
 --------
 1. F-F bouts are hard-coded from user manual inspection (hh:mm:ss ->
-   frame at 30 fps).
+   frame at 29 fps).
 2. M-F bouts are selected DIRECTLY from the GT annotation CSVs of the
    same two videos.  By project convention every entry in a
    `circling_annotations_vid*.csv` IS an M-F circling event -- no sex
@@ -48,7 +48,6 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent                       # cichlid-analysis/
 ANN_DIR = REPO / 'ground_truth_annotations/finalized_annotations'
 DATA_DIR = REPO / 'ground_truth_annotations/data'
-POSE_DIR = DATA_DIR / 'pairs_raw'
 OUT = HERE / 'results'
 OUT.mkdir(exist_ok=True)
 
@@ -115,8 +114,6 @@ def select_mf_events(video_tag: str, n_target: int,
         start_frame=int(r['Start Frame']),
         end_frame=int(r['End Frame']),
         dur_s=float(r['dur_s']),
-        gt_turns=r.get('No. of turns/circles'),
-        gt_direction=r.get('Rotation direction'),
     ) for _, r in gt.iterrows()]
 
     if len(picked) <= n_target:
@@ -137,7 +134,6 @@ def extract_of_features(video: Path, start_frame: int, end_frame: int,
 
     Features per frame (inside the mag > mag_thr active mask):
         rot_omega    best-fit angular velocity about activity centroid
-        rot_orb      unnormalised orbital moment (signed; CW+ in image coords)
         mean_mag     mean |flow|
         trans_mag    |mean flow vector|
         activity     #active pixels
@@ -174,7 +170,7 @@ def extract_of_features(video: Path, start_frame: int, end_frame: int,
         mag = np.sqrt(u * u + v * v)
         active = mag > mag_thr
         if active.sum() < 5:
-            rows.append(dict(frame=f, rot_omega=0.0, rot_orb=0.0,
+            rows.append(dict(frame=f, rot_omega=0.0,
                              mean_mag=0.0, trans_mag=0.0, activity=0))
             prev_g = cur_g
             continue
@@ -187,7 +183,7 @@ def extract_of_features(video: Path, start_frame: int, end_frame: int,
         mean_mag = float(mag[active].mean())
         trans_u = float(u[active].mean()); trans_v = float(v[active].mean())
         trans_mag = float(np.hypot(trans_u, trans_v))
-        rows.append(dict(frame=f, rot_omega=rot_omega, rot_orb=rot_orb,
+        rows.append(dict(frame=f, rot_omega=rot_omega,
                          mean_mag=mean_mag, trans_mag=trans_mag,
                          activity=int(active.sum())))
         prev_g = cur_g
@@ -225,11 +221,13 @@ def main():
     # --- Build event list ---
     events = []
     for tag, hms_s, hms_e, bid in FF_BOUTS:
+        sf = hhmmss_to_frame(hms_s)
+        ef = hhmmss_to_frame(hms_e)
         events.append(dict(
             group='FF', video_tag=tag, bout_id=bid,
-            start_frame=hhmmss_to_frame(hms_s),
-            end_frame=hhmmss_to_frame(hms_e),
-            dur_s=(hhmmss_to_frame(hms_e) - hhmmss_to_frame(hms_s)) / FPS,
+            start_frame=sf,
+            end_frame=ef,
+            dur_s=(ef - sf) / FPS,
             pair_sex='FF', source='user-verified timestamp',
         ))
 
@@ -277,19 +275,18 @@ def main():
                 'mean_mag_mean', 'mean_mag_median', 'mean_mag_max',
                 'mean_mag_std', 'trans_mag_mean',
                 'activity_mean', 'activity_std']
+    present_features = [f for f in FEATURES if f in feat_df.columns]
     mf = feat_df[feat_df.group == 'MF']
     ff = feat_df[feat_df.group == 'FF']
-    rows = []
-    for col in FEATURES:
-        if col not in feat_df.columns:
-            continue
+    stat_rows = []
+    for col in present_features:
         mf_v = mf[col].dropna().to_numpy()
         ff_v = ff[col].dropna().to_numpy()
         if len(mf_v) < 2 or len(ff_v) < 2:
             continue
         u_stat, p = stats.mannwhitneyu(mf_v, ff_v, alternative='two-sided')
         ratio = mf_v.mean() / ff_v.mean() if ff_v.mean() != 0 else float('inf')
-        rows.append(dict(
+        stat_rows.append(dict(
             feature=col,
             MF_n=len(mf_v), FF_n=len(ff_v),
             MF_mean=float(mf_v.mean()), FF_mean=float(ff_v.mean()),
@@ -297,17 +294,15 @@ def main():
             MF_over_FF_ratio=float(ratio),
             mannwhitney_U=float(u_stat), p_value=float(p),
         ))
-    stats_df = pd.DataFrame(rows).sort_values('p_value')
+    stats_df = pd.DataFrame(stat_rows).sort_values('p_value')
     stats_df.to_csv(OUT / 'feature_stats.csv', index=False)
 
     # --- Plots ---
-    n = len([f for f in FEATURES if f in feat_df.columns])
+    n = len(present_features)
     cols = 3
     rows_p = int(np.ceil(n / cols))
     fig, axes = plt.subplots(rows_p, cols, figsize=(cols * 4, rows_p * 3))
-    for ax, feat in zip(axes.flat, FEATURES):
-        if feat not in feat_df.columns:
-            ax.axis('off'); continue
+    for ax, feat in zip(axes.flat, present_features):
         for grp, color in [('MF', 'tab:blue'), ('FF', 'tab:orange')]:
             vals = feat_df.loc[feat_df.group == grp, feat].dropna().to_numpy()
             x = np.random.normal({'MF': 0, 'FF': 1}[grp], 0.04, len(vals))
@@ -320,7 +315,7 @@ def main():
         ax.axis('off')
     plt.tight_layout()
     plt.savefig(OUT / 'comparison.png', dpi=120)
-    plt.close()
+    plt.close(fig)
 
     # --- Verdict text ---
     lines = []
@@ -451,7 +446,7 @@ def main():
 
     (OUT / 'summary.txt').write_text('\n'.join(lines))
     print('\n' + '\n'.join(lines[-30:]))
-    print(f'\nwrote {OUT}')
+    print(f'\nwrote {OUT.relative_to(REPO).as_posix()}')
 
 
 if __name__ == '__main__':
