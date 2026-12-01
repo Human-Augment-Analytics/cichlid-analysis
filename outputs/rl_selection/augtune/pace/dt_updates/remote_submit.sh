@@ -7,6 +7,8 @@ cd ~/scratch/cichlid-dt-updates
 export PATH="$HOME/.local/bin:$PATH" UV_CACHE_DIR="$HOME/scratch/.uv-cache" UV_PYTHON_INSTALL_DIR="$HOME/scratch/.uv-python"
 # Pose tables of the 7 cross-validation videos, the same files the Modal runs used (pushed by push_and_submit.sh).
 export DATA_DIR="$HOME/scratch/cichlid-dt-updates-data"
+# The pose tables there are named by annotation id, so turn off DEFAULT_ALIASES (which map ids to raw file stems).
+export ALIASES="0007_vid=0007_vid vid5-v07_d05=vid5-v07_d05 vid3-v13_d13=vid3-v13_d13 vid7-v02_d00=vid7-v02_d00 vid6-v18_d18=vid6-v18_d18"
 mkdir -p outputs/generalizability
 uv sync --frozen  # once, here: the array tasks share this .venv
 uv run --frozen python -m evaluation.generalizability --list
