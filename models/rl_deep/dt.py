@@ -24,7 +24,10 @@ behaviour trajectory
     The ``variants`` trajectories of a video have noise levels spread evenly from 0 to ``max_noise``.
     With ``recovery_variants > 0``, some noisy variants keep the behaviour history as input and
     use the expert labels as targets at return zero. This trains the rollout to recover when its
-    own previous labels disagree with the annotation.
+    own previous labels disagree with the annotation. With ``recovery_miss_prob > 0``, each
+    annotated span is also left out of a recovery variant's history with that probability, so the
+    history is background through the whole bout while every target there is circling: the rollout
+    learns to open a bout late when it missed the start.
 reference annotation
     The annotation that a trajectory's rewards and its expert come from: with ``jitter_frames > 0``,
     each variant has its own copy with moved span boundaries (``mdp.jitter_spans``), as for the
@@ -106,6 +109,8 @@ class DTConfig:
     embedding_pcs: int = 16
     seed: int = 42
     recovery_variants: int = 0
+    recovery_miss_prob: float = 0.0  # Share of annotated spans left out of each recovery variant's history.
+    open_loss_weight: float = 1.0  # Loss multiplier for circling targets whose previous label is background.
     bout_open_margin: float = 0.0
     pause_loss_weight: float = 1.0  # Loss multiplier for background targets in short annotated inter-bout gaps.
     mirror_inference: int = 0  # 1 averages the logits of the original and mirrored observations.
@@ -192,7 +197,7 @@ def action_loss(logits, target, previous, config, pauses=None, bout_starts=None,
     import torch
     from torch.nn.functional import cross_entropy
 
-    if pauses is None and bout_starts is None and bout_weights is None:
+    if pauses is None and bout_starts is None and bout_weights is None and config.open_loss_weight == 1:
         return cross_entropy(logits.reshape(-1, 2), target.reshape(-1))
 
     step_loss = cross_entropy(logits.reshape(-1, 2), target.reshape(-1), reduction='none').reshape_as(target)
@@ -204,6 +209,9 @@ def action_loss(logits, target, previous, config, pauses=None, bout_starts=None,
         # A noisy trajectory may miss an annotated start or already have the bout open.
         opening = bout_starts & (previous == 0) & (target == 1)
         weights = weights + (config.bout_start_loss_weight - 1) * opening
+    if config.open_loss_weight != 1:
+        # Circling while the history is background: opening a bout on time, or late after missing its start.
+        weights = weights + (config.open_loss_weight - 1) * ((previous == 0) & (target == 1))
     if bout_weights is not None:
         weights = weights * torch.where(target == 1, bout_weights, 1.0)
     return (step_loss * weights).sum() / weights.sum()
@@ -443,6 +451,8 @@ class DecisionTransformerAgent(DeepAgent):
             raise ValueError('recovery_variants must be between 0 and variants - 1')
         if cfg.recovery_variants and not conditioned:
             raise ValueError('recovery_variants requires relative return conditioning')
+        if not 0 <= cfg.recovery_miss_prob <= 1 or (cfg.recovery_miss_prob and not cfg.recovery_variants):
+            raise ValueError('recovery_miss_prob must be in [0, 1] and requires recovery_variants > 0')
         recovery = set(np.linspace(0, cfg.variants, cfg.recovery_variants + 2, dtype=int)[1:-1])
         noise = (np.linspace(0, cfg.max_noise, cfg.variants) if conditioned and cfg.variants > 1
                  else np.zeros(cfg.variants))
@@ -455,6 +465,10 @@ class DecisionTransformerAgent(DeepAgent):
                 reference = video.jittered(cfg.jitter_frames, jitter)
                 expert = (reference.labels >= 0.5).astype(np.int8)
                 behaviour = corrupted_actions(expert, level, rng, video.reviewed)
+                if k in recovery and cfg.recovery_miss_prob > 0:
+                    for s, e in zip(*runs(expert)):  # a missed bout in the history; the targets stay expert
+                        if rng.random() < cfg.recovery_miss_prob:
+                            behaviour[s:e + 1] = 0
                 previous[k, 1:] = behaviour[:-1]
                 actions[k] = expert if k in recovery else behaviour
                 if conditioned and level > 0 and k not in recovery:
@@ -474,6 +488,8 @@ class DecisionTransformerAgent(DeepAgent):
             raise ValueError('pause_loss_weight must be finite and at least 1')
         if not np.isfinite(cfg.bout_start_loss_weight) or cfg.bout_start_loss_weight < 1:
             raise ValueError('bout_start_loss_weight must be finite and at least 1')
+        if not np.isfinite(cfg.open_loss_weight) or cfg.open_loss_weight < 1:
+            raise ValueError('open_loss_weight must be finite and at least 1')
         if not 0 < cfg.low_track_context_weight <= 1:
             raise ValueError('low_track_context_weight must be greater than 0 and at most 1')
         if not 0 <= cfg.bout_length_loss_power <= 1:

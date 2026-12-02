@@ -171,6 +171,11 @@ class DecisionTransformerDataTests(unittest.TestCase):
             active_weights = torch.tensor([2, 2, 1, 1, 1, 0.5, 1, 0.5])
             torch.testing.assert_close(action_loss(logits, target, previous, config, bout_weights=bout_weights),
                                        (step_loss * active_weights).sum() / active_weights.sum())
+
+            # open_loss_weight: circling targets whose previous label is background (steps 0, 4 and 7 here).
+            open_weights = torch.tensor([3, 1, 1, 1, 3, 1, 1, 3])
+            torch.testing.assert_close(action_loss(logits, target, previous, DTConfig(open_loss_weight=3)),
+                                       (step_loss * open_weights).sum() / open_weights.sum())
         ''')
         result = subprocess.run([sys.executable, '-c', code], cwd=root,
                                 env={**os.environ, 'PYTHONPATH': str(root), 'RL_DEVICE': 'cpu'},
@@ -236,6 +241,21 @@ class DecisionTransformerDataTests(unittest.TestCase):
         agent.config.max_noise = 0
         (expert, _, _), = agent.trajectories(videos, np.random.default_rng(0))
         np.testing.assert_array_equal(targets[recovery], expert[recovery])
+
+    def test_recovery_miss_prob_leaves_bouts_out_of_the_recovery_history_only(self):
+        videos = synthetic_videos(1)
+        config = DTConfig(variants=5, max_noise=0, recovery_variants=2, recovery_miss_prob=1.0)
+        agent = DecisionTransformerAgent(config, Reward(), ['a', 'b', 'c'])
+        (targets, history, returns), = agent.trajectories(videos, np.random.default_rng(0))
+        expert = (videos[0].labels >= 0.5).astype(np.int8)
+        recovery, regular = [1, 3], [0, 2, 4]
+        np.testing.assert_array_equal(targets, np.broadcast_to(expert, targets.shape))  # noise 0: expert targets
+        np.testing.assert_array_equal(history[recovery], 0)  # every bout missing from the recovery history
+        np.testing.assert_array_equal(history[regular, 1:], targets[regular, :-1])
+        np.testing.assert_array_equal(returns[recovery], 0)
+        with self.assertRaises(ValueError):
+            DecisionTransformerAgent(DTConfig(recovery_miss_prob=0.5), Reward(), ['a']).trajectories(
+                videos, np.random.default_rng(0))
 
     def test_video_standardization_and_embedding_projection(self):
         from models.rl_deep.dt import video_centred
