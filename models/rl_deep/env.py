@@ -16,6 +16,10 @@ start step
     With probability ``near_start_prob``, a random step from ``near_steps`` before an annotated span
     (or a reviewed hard negative) up to its end. Otherwise a uniformly random step. Episodes therefore
     see circling much more often than its 2-3% share of the frames, without a change to the rewards.
+label variant
+    With ``jitter_frames > 0`` (augmentation), each video has ``jitter_variants`` copies of its
+    annotation with randomly moved span boundaries (``mdp.jitter_spans``). Each episode draws one
+    copy and earns its rewards from it.
 """
 from __future__ import annotations
 
@@ -60,8 +64,12 @@ class ReplayEnv:
     """``n_envs`` parallel episodes over the training videos."""
 
     def __init__(self, videos, obs_normalized, reward, window_steps, n_envs, episode_steps, near_steps,
-                 near_start_prob, rng):
+                 near_start_prob, rng, jitter_frames=0, jitter_variants=1, jitter_seed=0):
         self.videos, self.obs, self.reward = videos, obs_normalized, reward
+        # A separate generator: the episodes (start steps and videos) are the same with and without jitter.
+        jitter = np.random.default_rng(jitter_seed) if jitter_frames > 0 else None
+        self.variants = [[v.jittered(jitter_frames, jitter) for _ in range(jitter_variants)] if jitter is not None
+                         else [v] for v in videos]
         self.window_steps, self.n, self.episode_steps = window_steps, n_envs, episode_steps
         self.near_start_prob, self.rng = near_start_prob, rng
         self.lengths = np.array([len(v.labels) for v in videos])
@@ -78,6 +86,8 @@ class ReplayEnv:
                 near[max(0, s - near_steps):e] = True
             self.near.append(np.flatnonzero(near))
         self.vid = np.zeros(n_envs, dtype=np.int64)
+        self.variant = np.zeros(n_envs, dtype=np.int64)
+        self.variant_rng = jitter
         self.t = np.zeros(n_envs, dtype=np.int64)
         self.mode = np.zeros(n_envs, dtype=np.int8)
         self.duration = np.ones(n_envs, dtype=np.int64)
@@ -95,6 +105,8 @@ class ReplayEnv:
             pool = self.near[v]
             t[i] = pool[self.rng.integers(len(pool))] if close and len(pool) else self.rng.integers(self.lengths[v])
         self.vid[index], self.t[index] = vid, t
+        if self.variant_rng is not None:
+            self.variant[index] = self.variant_rng.integers(len(self.variants[0]), size=len(index))
         self.mode[index], self.duration[index] = 0, 1
         self.left[index] = self.episode_steps
 
@@ -112,9 +124,9 @@ class ReplayEnv:
         """Apply ``action`` (0/1 per env). Returns a dict with the transition, before any reset."""
         action = np.asarray(action, dtype=np.int8)
         r = np.empty(self.n)
-        for v in np.unique(self.vid):
-            sel = self.vid == v
-            video = self.videos[v]
+        for v, k in {(int(v), int(k)) for v, k in zip(self.vid, self.variant)}:
+            sel = (self.vid == v) & (self.variant == k)
+            video = self.variants[v][k]
             r[sel] = rewards(self.t[sel], self.mode[sel], self.duration[sel], action[sel], video.labels,
                              video.spans, video.frame_count, self.reward)
         terminal = self.t == self.lengths[self.vid] - 1

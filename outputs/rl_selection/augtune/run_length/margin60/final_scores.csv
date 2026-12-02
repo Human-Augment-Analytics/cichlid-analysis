@@ -1,0 +1,3 @@
+run,split,folds,f1@50,sd,frame_f1,precision,recall,pred_spans,gt_spans
+"combo 50k, margin 290 s",7 folds,7,0.77,0.053,0.871,0.911,0.844,508,568
+"combo 50k, margin 60 s",7 folds,7,0.771,0.065,0.872,0.912,0.84,498,568

@@ -32,34 +32,59 @@ class ModelPerformanceReportTests(unittest.TestCase):
         self.assertEqual(table['model'].to_list(), ['mstcn', 'xgboost'])
         self.assertEqual(table['test_items'].to_list(), [100, 100])
 
-    def test_notebook_runs_for_all_model_families_on_additional_video(self):
+    def test_notebook_reads_final_holdout_predictions(self):
         import model_performance_report as report
 
-        names = ['logistic_regression', 'rule_based', 'mstcn_pairmotion', 'xgboost',
-                 'xgboost_pose_pair', 'lrcv_pairmotion', 'sartab', 'actionformer_pairmotion']
-        truth = pl.DataFrame({'video_id': ['extra_video'], 'start': [10], 'end': [3599],
-                              'direction': ['CW'], 'cycles': [2.0]})
+        videos = ['holdout_video', 'train_a', 'train_b']
+        truth = pl.DataFrame({'video_id': videos, 'start': [10] * 3, 'end': [3599] * 3,
+                              'direction': ['CW'] * 3, 'cycles': [2.0] * 3})
+        row = 'holdout_video,10,3599,CW,2,0.9\n'
+        header = 'VideoID,StartFrame,EndFrame,Direction,Cycles,Score\n'
+        with (patch('evaluation.evaluate.read_ground_truth', new=lambda: truth.select('video_id', 'start', 'end')),
+              patch('evaluation.evaluate.read_ground_truth_labels', new=lambda *args, **kwargs: truth)):
+            from evaluation.generalizability import split_videos
+            holdout, cv_videos = split_videos()
         with TemporaryDirectory() as directory:
-            models = {}
-            for name in names:
-                folder = Path(directory) / name
-                folder.mkdir()
-                # Header-only files must still declare the evaluation scope.
-                (folder / 'extra_video.csv').write_text(
-                    'VideoID,StartFrame,EndFrame,Direction,Cycles,Score\n'
-                    + ('' if name == 'sartab' else 'extra_video,10,3599,CW,2,0.9\n'))
-                models[name] = folder
-            with (patch('evaluation.evaluate.PREDICTIONS_DIR', Path(directory)),
+            root = Path(directory)
+
+            def run(folder, test_video, train_videos, models):
+                folder.mkdir(parents=True)
+                (folder / 'fold.json').write_text(json.dumps({
+                    'test_video': test_video, 'train_videos': train_videos,
+                    'models': {name: {'annotated_negatives': negatives,
+                                      'predictions': f'predictions/{name}/{test_video}.csv'}
+                               for name, negatives in models}}))
+                for name, _ in models:
+                    (folder / 'predictions' / name).mkdir(parents=True)
+                    (folder / 'predictions' / name / f'{test_video}.csv').write_text(
+                        header + row.replace('holdout_video', test_video))
+
+            modal = root / 'modal'
+            run(modal / 'boosted-fqi-turns' / 'holdout' / 'fqi' / holdout, holdout, cv_videos,
+                [('rl_fqi_turns', True)])
+            run(modal / 'baseline-holdout' / 'holdout' / 'xgboost' / holdout, holdout, cv_videos,
+                [('xgboost', True)])
+            run(modal / 'baseline-holdout-without-negatives' / 'holdout' / 'xgboost' / holdout, holdout,
+                cv_videos, [('xgboost', False)])
+            # Not the standard training set, and not the holdout video: both ignored.
+            run(modal / 'baseline-holdout' / 'holdout' / 'debug' / holdout, holdout, cv_videos[:1],
+                [('debug_model', True)])
+            run(modal / 'baseline-holdout' / 'holdout' / 'fold' / cv_videos[0], cv_videos[0],
+                [holdout, cv_videos[1]], [('fold_model', True)])
+            (root / 'rule_based' / 'predictions').mkdir(parents=True)
+            (root / 'rule_based' / 'predictions' / f'{holdout}.csv').write_text(header)
+            with (patch('evaluation.generalizability.GENERALIZABILITY_DIR', root),
+                  patch('evaluation.generalizability.HOLDOUT_DIR', root / 'holdout' / 'final'),
                   patch('evaluation.evaluate.read_ground_truth', new=lambda: truth.select('video_id', 'start', 'end')),
                   patch('evaluation.evaluate.read_ground_truth_labels', new=lambda *args, **kwargs: truth),
-                  patch.object(helpers, 'heldout_metrics', new=lambda names: pl.DataFrame()),
                   patch('video_source.download', side_effect=AssertionError('unexpected download'))):
                 _, definitions = report.app.run()
-        self.assertEqual(set(definitions['evaluations']), set(names))
+        self.assertEqual(definitions['holdout'], holdout)
+        self.assertEqual(set(definitions['evaluations']),
+                         {'rl_fqi_turns', 'xgboost', 'xgboost_without_negatives', 'rule_based'})
+        self.assertEqual(definitions['predictions']['rule_based'].height, 0)
         for results, _ in definitions['evaluations'].values():
-            self.assertEqual(results['video_id'].to_list(), ['extra_video', 'overall'])
-            self.assertEqual(results['num_frames'].to_list(), [3600, 3600])
-
+            self.assertEqual(results['video_id'].to_list(), [holdout, 'overall'])
 
 if __name__ == '__main__':
     unittest.main()

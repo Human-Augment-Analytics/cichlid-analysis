@@ -16,5 +16,6 @@ if __name__ == '__main__':
     parser.add_argument('--algorithm', choices=sorted(NAMES), required=True)
     parser.add_argument('--features', choices=FEATURES, default='pairmotion')
     parser.add_argument('--output-dir', type=Path, default=None, help='default outputs/predictions/<name>')
+    parser.add_argument('--name', default=None, help='the --name the model was trained with, if any')
     args = parser.parse_args()
-    predict(args.features, args.output_dir, NAMES[args.algorithm], 'models.rl_deep.train')
+    predict(args.features, args.output_dir, NAMES[args.algorithm], 'models.rl_deep.train', args.name)

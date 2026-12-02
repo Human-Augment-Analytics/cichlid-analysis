@@ -34,6 +34,8 @@ resources = dict(cpu=8, memory=49152, timeout=8 * 3600, volumes={'/artifacts': v
 def collect(folder):
     files = [folder / name for name in ('fold.json', 'video_frames.json', 'run.log', 'errors.json')]
     files.extend((folder / 'predictions').glob('*/*.csv'))
+    files.extend(path for pattern in ('*/training_curve.csv', '*/training_curve.png', '*/model.joblib')
+                 for path in folder.glob(pattern))  # model.joblib: re-predict later without retraining
     return {str(path.relative_to(folder)): path.read_bytes() for path in files if path.is_file()}
 
 
@@ -110,7 +112,7 @@ def run_batch(batch, stages, lanes, use_reviewed_negatives):
 @app.local_entrypoint()
 def main(batch: str = '', models: str = 'rl_fqi_turns', phase: str = 'all', test: str = '',
          without_reviewed_negatives: bool = False):
-    from evaluation.generalizability import GENERALIZABILITY_DIR, MODELS, split_videos
+    from evaluation.generalizability import GENERALIZABILITY_DIR, LIVE_EXPERIMENTS, MODELS, split_videos
 
     batch = batch or datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
     holdout, cv = split_videos()
@@ -118,21 +120,30 @@ def main(batch: str = '', models: str = 'rl_fqi_turns', phase: str = 'all', test
         raise ValueError(f'Unknown phase {phase}')
     if test and (phase != 'folds' or test not in cv):
         raise ValueError('--test requires --phase folds and a cross-validation video')
-    selected = sorted(set(models.split(',')))
+    # Decode-only models ('uses') after the model they decode, in its lane (they read its fold predictions).
+    selected = sorted(set(models.split(',')), key=lambda name: (bool(MODELS[name].get('uses')), name))
     for name in selected:
         dependency = MODELS[name].get('uses')
         if dependency and dependency not in selected:
             raise ValueError(f'{name} requires {dependency}')
-    lanes = {}
+    lanes, lane_of = {}, {}
     for name in selected:
-        use_gpu = name.startswith(('rl_ppo_', 'rl_ddpg_', 'actionformer_'))
+        dependency = MODELS[name].get('uses')
+        if dependency in lane_of and name.startswith('rl_'):
+            lane_of[name] = lane_of[dependency]
+            lanes[lane_of[name]][1].append(name)
+            continue
+        use_gpu = name.startswith(('rl_ppo_', 'rl_ddpg_', 'rl_dt_', 'rl_nfqi_', 'actionformer_'))
         if use_gpu:
             lane = name.split('_')[1] if name.startswith('rl_') else 'actionformer'
         else:
             lane = 'fqi' if name.startswith('rl_fqi_') else 'frame'
+        if name in LIVE_EXPERIMENTS or name == 'rl_dt_turns_live_swap':
+            lane = name
         if phase == 'holdout' and not name.startswith('rl_'):
             lane = MODELS[name].get('uses', name)
         lanes.setdefault(lane, (use_gpu, []))[1].append(name)
+        lane_of[name] = lane
     stages = [(stage, videos) for stage, videos in (('folds', [test] if test else cv), ('holdout', [holdout]))
               if phase in ('all', stage)]
     destination = GENERALIZABILITY_DIR / 'modal' / batch

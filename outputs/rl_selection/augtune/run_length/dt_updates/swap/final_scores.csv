@@ -1,0 +1,5 @@
+run,split,folds,f1@50,sd,frame_f1,precision,recall,pred_spans,gt_spans
+swap 10k,7 folds,7,0.721,0.085,0.823,0.916,0.763,436,568
+swap 20k,7 folds,7,0.741,0.076,0.854,0.909,0.816,504,568
+swap 30k,7 folds,7,0.745,0.077,0.855,0.906,0.822,498,568
+swap 50k,7 folds,7,0.76,0.081,0.86,0.912,0.825,500,568

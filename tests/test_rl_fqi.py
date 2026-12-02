@@ -7,8 +7,8 @@ import numpy as np
 from evaluation.metrics import evaluate_video
 from models.rl_fqi.fqi import (BoostedFQI, Config, Video, kept_steps, look_ahead, random_states, state_inputs,
                                window_columns)
-from models.rl_fqi.mdp import (STEP, Reward, action_spans, best_iou, expert_states,
-                               greedy_rollout, rewards, step_labels, transition)
+from models.rl_fqi.mdp import (STEP, Reward, action_spans, best_iou, expert_states, merged_spans,
+                               greedy_rollout, jitter_spans, rewards, step_labels, transition)
 
 
 class DecisionProcessTests(unittest.TestCase):
@@ -17,6 +17,26 @@ class DecisionProcessTests(unittest.TestCase):
         np.testing.assert_allclose(labels, [0, 1, 5 / 15, 0])
         self.assertEqual(len(step_labels([], 31)), 3)
         self.assertAlmostEqual(step_labels([(30, 30)], 31)[-1], 1.0)
+
+    def test_jitter_moves_boundaries_within_limits(self):
+        spans = np.array([[100, 199], [1000, 1999], [5000, 5011], [5500, 5501]])
+        rng = np.random.default_rng(0)
+        np.testing.assert_array_equal(jitter_spans(spans, 6000, 0, rng), spans)
+        moved = np.array([jitter_spans(spans, 6000, 30, rng) for _ in range(500)])
+        shift = moved - spans
+        # Normal shifts (sd 30) truncated to min(JITTER_LIMIT = 60, length // 4) frames: 25, 60, 3 and 0 here.
+        self.assertTrue(np.all(np.abs(shift).max(axis=0) <= [[25, 25], [60, 60], [3, 3], [0, 0]]))
+        self.assertTrue(np.all(np.abs(shift[:, 1]).max(axis=0) >= 50))
+        self.assertTrue(np.all(np.abs(shift[:, 1].mean(axis=0)) < 4))
+        self.assertTrue(np.all((shift[:, 1].std(axis=0) > 22) & (shift[:, 1].std(axis=0) < 30)))
+        self.assertTrue(np.all(moved[..., 1] - moved[..., 0] + 1 >= (spans[:, 1] - spans[:, 0] + 1) // 2))
+        for seed in range(20):  # clipped to the video
+            edge = jitter_spans([[0, 99], [120, 199]], 200, 30, np.random.default_rng(seed))
+            self.assertTrue(edge.min() >= 0 and edge.max() <= 199)
+        video = Video.from_spans('v', np.zeros((400, 1)), 6000, spans.tolist())
+        jittered = video.jittered(15, np.random.default_rng(2))
+        np.testing.assert_allclose(jittered.labels, step_labels(jittered.spans, 6000))
+        self.assertIs(video.jittered(0, rng), video)
 
     def test_expert_states_track_previous_label_and_run_length(self):
         mode, duration = expert_states([0, 0, 1, 1, 1, 0])
@@ -51,6 +71,71 @@ class DecisionProcessTests(unittest.TestCase):
         np.testing.assert_allclose(rewards(t, mode, duration, action, labels, spans, 150, reward),
                                    [1 - 0.5, -1 - 0.5, 1 + 10 - 0.5, 1 - 4 - 0.5, -1 - 4, 1])
         self.assertEqual(Reward().match_bonus, 0.0)
+
+    def test_no_overlap_rule_penalises_only_spans_that_miss_every_annotation(self):
+        labels = step_labels([(30, 74)], 150)
+        spans = np.array([[30, 74]])
+        reward = Reward(step_reward=1, switch_cost=0.5, match_bonus=10, mismatch_cost=4, mismatch_rule='no_overlap')
+        t, mode = np.array([5, 5, 9]), np.array([1, 1, 1])
+        duration, action = np.array([3, 1, 2]), np.array([0, 0, 1])
+        # exact span: bonus; 1-step span with IoU 1/3: no penalty now; open span at the end with no overlap: penalty
+        np.testing.assert_allclose(rewards(t, mode, duration, action, labels, spans, 150, reward),
+                                   [1 + 10 - 0.5, 1 - 0.5, -1 - 4])
+        with self.assertRaises(ValueError):
+            rewards(t, mode, duration, action, labels, spans, 150, Reward(mismatch_rule='other'))
+
+    def test_miss_cost_charges_each_completely_missed_span_once_at_its_last_step(self):
+        from models.rl_deep.dt import trajectory_states
+        from models.rl_fqi.mdp import missed_span_end
+
+        rng = np.random.default_rng(0)
+        frames = 40 * STEP
+        for _ in range(200):
+            # Random merged spans (some share a step) and random actions with long background runs.
+            starts = np.sort(rng.choice(frames - 20, size=rng.integers(1, 6), replace=False))
+            spans = merged_spans([(s, min(frames - 1, s + int(rng.integers(0, 3 * STEP)))) for s in starts])
+            actions = (rng.random(40) < rng.choice([0.05, 0.3])).astype(np.int8)
+            mode, duration = trajectory_states(actions)
+            t = np.arange(40)
+            got = missed_span_end(t, mode, duration, actions, spans)
+            expected = np.zeros(40, dtype=bool)
+            first_of = {}
+            for s, e in spans:
+                first_of[e // STEP] = min(first_of.get(e // STEP, e // STEP), s // STEP)
+            for last, first in first_of.items():
+                expected[last] = not actions[first:last + 1].any()
+            np.testing.assert_array_equal(got, expected)
+            labels = step_labels(spans, frames)
+            base = rewards(t, mode, duration, actions, labels, spans, frames, Reward())
+            charged = rewards(t, mode, duration, actions, labels, spans, frames, Reward(miss_cost=7))
+            np.testing.assert_allclose(base - charged, 7 * expected, atol=1e-5)
+        self.assertEqual(Reward().miss_cost, 0.0)
+
+    def test_no_overlap_cost_adds_to_the_mismatch_cost_of_false_spans_only(self):
+        labels = step_labels([(30, 74)], 150)  # annotated steps 2-4 of 10
+        spans = np.array([[30, 74]])
+        base = Reward(step_reward=1, switch_cost=0.5, match_bonus=0, mismatch_cost=4)
+        extra = Reward(step_reward=1, switch_cost=0.5, match_bonus=0, mismatch_cost=4, no_overlap_cost=6)
+        # closing the exact span (IoU 1), a 1-step span inside it (IoU 1/3), a 2-step span with no overlap
+        t, mode = np.array([5, 3, 8]), np.array([1, 1, 1])
+        duration, action = np.array([3, 1, 2]), np.array([0, 0, 0])
+        difference = (rewards(t, mode, duration, action, labels, spans, 150, base)
+                      - rewards(t, mode, duration, action, labels, spans, 150, extra))
+        np.testing.assert_allclose(difference, [0, 0, 6])
+        self.assertEqual(Reward().no_overlap_cost, 0.0)
+
+    def test_background_reward_zero_rewards_positive_labels_only(self):
+        labels = step_labels([(15, 29), (40, 44)], 50)  # circling fractions 0, 1, 1/3, 0
+        t = np.array([0, 0, 1, 1, 2, 2])
+        action = np.array([0, 1, 0, 1, 0, 1])
+        mode, duration = action.copy(), np.full(6, 5)  # no switch: only the step reward
+        reward = Reward(switch_cost=0, mismatch_cost=0, background_reward=0)
+        # background step: 0 / -1; circling step: -1 / +1; one-third circling: -1/3 / 2/3 - 1/3
+        np.testing.assert_allclose(rewards(t, mode, duration, action, labels, np.zeros((0, 2)), 50, reward),
+                                   [0, -1, -1, 1, -1 / 3, -1 / 3], atol=1e-6)
+        default = rewards(t, mode, duration, action, labels, np.zeros((0, 2)), 50, Reward(switch_cost=0, mismatch_cost=0))
+        np.testing.assert_allclose(default, [1, -1, -1, 1, 1 / 3, -1 / 3], atol=1e-6)
+        self.assertEqual(Reward().background_reward, 1.0)
 
     def test_step_reward_is_symmetric_in_the_label(self):
         labels = step_labels([(15, 29), (40, 44)], 50)  # circling fractions 0, 1, 1/3, 0

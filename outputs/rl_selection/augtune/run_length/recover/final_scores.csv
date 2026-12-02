@@ -1,0 +1,4 @@
+run,split,folds,f1@50,sd,frame_f1,precision,recall,pred_spans,gt_spans
+posreward open 0,7 folds,7,0.781,0.04,0.877,0.909,0.857,522,568
+recover,7 folds,7,0.744,0.057,0.916,0.911,0.926,690,568
+recover + open weight 3,7 folds,7,0.739,0.038,0.916,0.912,0.925,712,568

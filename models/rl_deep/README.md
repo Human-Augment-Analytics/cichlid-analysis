@@ -1,4 +1,4 @@
-# Deep reinforcement-learning circling agents (PPO, DDPG)
+# Deep reinforcement-learning circling agents (PPO, DDPG, Decision Transformer)
 
 These agents use the decision process of [models/rl_fqi](../rl_fqi/README.md): 15-frame steps,
 a 2 s look-ahead observation window, the mode (open or closed span), and the same rewards. The
@@ -50,13 +50,41 @@ smooth in `a`, and the critic gradient has a direction. Prediction labels circli
 The default budget is 1 M environment steps from 64 parallel episodes, with one update of
 1024 transitions per step.
 
+## Decision Transformer (`dt.py`)
+
+Decision Transformer (Chen et al., 2021) treats offline RL as sequence modelling. It has no value
+function and no replay environment. A causal transformer (3 pre-LayerNorm blocks, 4 heads, token
+width 128, dropout 0.1) reads the last 64 steps (32 s) of a trajectory and predicts the label of
+each step from the steps up to it. Each step is one token: the sum of a projection of the
+observation (the same 2 s look-ahead window), an embedding of the previous label (the mode), a
+projection of the return token, and a learned position embedding.
+
+- **Trajectories**: each training video has 16 full-length label sequences. Sequence 0 follows the
+  annotation (the expert). The others add errors at noise levels from 0 to 0.5: missed spans,
+  moved boundaries, split spans, and false spans (half of them in reviewed hard negatives).
+  The rewards are those of the other agents (`mdp.rewards`, mismatch penalty 10).
+- **Return token**: the discounted return (γ = 0.95) from the step on, minus that of the
+  expert, divided by 10. It is 0 for expert play and negative for worse play. Prediction
+  conditions on 0 at every step. A raw return-to-go would hold the future annotation (a span
+  ahead costs switch penalties), and at test time the rewards cannot be observed to update it.
+  `--return-conditioning none` removes the token and trains on the expert only (behaviour cloning
+  with a causal transformer).
+- **Training**: 10 000 AdamW updates of 128 windows, cross-entropy on every position. Half of the
+  windows contain a step near an annotated span or a reviewed hard negative.
+- **Prediction** is the greedy rollout from the start of the video. It is exact and blockwise: the
+  agent guesses that the label stays the same for the next 256 steps and predicts them in one
+  batch. Because attention is causal, the predictions up to the first wrong guess (and that one)
+  equal those of a step-by-step rollout. The span `score` is the logistic of the mean logit
+  difference.
+
 ## Usage
 
 ```sh
 uv run python -m models.rl_deep.train --algorithm ppo     # outputs/rl_ppo_pairmotion/
 uv run python -m models.rl_deep.predict --algorithm ppo   # outputs/predictions/rl_ppo_pairmotion/
 uv run python -m models.rl_deep.train --algorithm ddpg --oof-only   # compare learners without a final model
-uv run python -m evaluation.generalizability --models rl_ppo_pairmotion rl_ddpg_pairmotion
+uv run python -m models.rl_deep.train --algorithm dt --features pairturns   # outputs/rl_dt_turns/
+uv run python -m evaluation.generalizability --models rl_ppo_pairmotion rl_ddpg_pairmotion rl_dt_turns
 ```
 
 `--help` (with `--algorithm`) lists every setting. The agents use a CUDA GPU if one is present,

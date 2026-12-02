@@ -11,7 +11,7 @@
 
 import marimo
 
-__generated_with = "0.24.2"
+__generated_with = "0.25.2"
 app = marimo.App(width="full")
 
 with app.setup(hide_code=True):
@@ -28,10 +28,10 @@ with app.setup(hide_code=True):
     from matplotlib.patches import Patch
     from matplotlib.ticker import StrMethodFormatter
 
-    from evaluation.evaluate import (ANNOTATION_DIR, evaluate, prediction_video_ids,
-                                     read_ground_truth, read_ground_truth_labels, read_predictions,
-                                     summary_view)
-    from evaluation.evaluate_models import heldout_metrics, window_report, comparable_models
+    from evaluation.evaluate import (ANNOTATION_DIR, evaluate, read_ground_truth, read_ground_truth_labels,
+                                     read_intervals, summary_view)
+    from evaluation.evaluate_models import window_report
+    from evaluation.generalizability import MODAL_HOLDOUT_BATCHES, SEED, holdout_prediction_files, split_videos
     from evaluation.metrics import LABEL_TAU
     from models.logistic_regression.features import KEYPOINTS
     from models.logistic_regression.train import VIDEO_FRAMES
@@ -46,65 +46,42 @@ with app.setup(hide_code=True):
 
 @app.cell(hide_code=True)
 def _():
-    mo.md(r"""
+    holdout, cv_videos = split_videos()
+    mo.md(f"""
     # Model performance report
 
-    Evaluates every model with predictions in `outputs/predictions/<model_name>/<video_id>.csv`
-    against the finalized ground-truth circling events, using the metrics from `evaluation/evaluate.py`.
-    Regenerate a model's predictions with:
+    Final holdout performance on **`{holdout}`**. `random.Random({SEED}).choice(...)` over the sorted
+    annotated videos picks this video, so it is fixed by the seed. No cross-validation fold trains or
+    tests on it. Each trainable model trained on the other {len(cv_videos)} annotated videos and then
+    predicted the whole holdout video once.
 
-    | Model | Command |
+    Predicted spans come from these files:
+
+    | Source | Prediction file |
     |-|-|
-    | `logistic_regression` | `uv run python -m models.logistic_regression.predict` |
-    | `rule_based` | `uv run python models/rule_based/detector.py` |
-    | `mstcn_dinov2` | `uv run python -m models.mstcn_dlc2action.predict --features pairemb` |
-    | `mstcn_videomae` | `uv run python -m models.mstcn_dlc2action.predict --features pairvmae` |
-    | `mstcn_pose_pair` | `uv run python -m models.mstcn_dlc2action.predict --features pair` |
-    | `mstcn_pose` | `uv run python -m models.mstcn_dlc2action.predict --features pose` |
-    | `mstcn_pairmotion` | `uv run python -m models.mstcn_dlc2action.predict --features pairmotion` |
-    | `mstcn_pairmotion_dinov2` | `uv run python -m models.mstcn_dlc2action.predict --features pairmotionemb` |
-    | `mstcn_pairmotion_videomae` | `uv run python -m models.mstcn_dlc2action.predict --features pairmotionvmae` |
-    | `xgboost_pose_pair` | `uv run python -m models.xgboost_frame.predict --features pair` |
-    | `xgboost_dinov2` | `uv run python -m models.xgboost_frame.predict --features pairemb` |
-    | `xgboost_videomae` | `uv run python -m models.xgboost_frame.predict --features pairvmae` |
-    | `xgboost_turns` | `uv run python -m models.xgboost_frame.predict --features pairturns` |
-    | `xgboost_turns_videomae` | `uv run python -m models.xgboost_frame.predict --features pairturnsvmae` |
-    | `xgboost_pairmotion` | `uv run python -m models.xgboost_frame.predict --features pairmotion` |
-    | `xgboost_pairmotion_dinov2` | `uv run python -m models.xgboost_frame.predict --features pairmotionemb` |
-    | `xgboost_pairmotion_videomae` | `uv run python -m models.xgboost_frame.predict --features pairmotionvmae` |
-    | `lrcv_pose_pair` | `uv run python -m models.logistic_regression_cv.predict --features pair` |
-    | `lrcv_dinov2` | `uv run python -m models.logistic_regression_cv.predict --features pairemb` |
-    | `lrcv_videomae` | `uv run python -m models.logistic_regression_cv.predict --features pairvmae` |
-    | `lrcv_turns` | `uv run python -m models.logistic_regression_cv.predict --features pairturns` |
-    | `lrcv_turns_videomae` | `uv run python -m models.logistic_regression_cv.predict --features pairturnsvmae` |
-    | `lrcv_pairmotion` | `uv run python -m models.logistic_regression_cv.predict --features pairmotion` |
-    | `lrcv_pairmotion_dinov2` | `uv run python -m models.logistic_regression_cv.predict --features pairmotionemb` |
-    | `lrcv_pairmotion_videomae` | `uv run python -m models.logistic_regression_cv.predict --features pairmotionvmae` |
-    | `xgboost` | `uv run python -m models.xgboost.train` (trains and predicts) |
-    | `actionformer_pairmotion` | `uv run python -m models.actionformer.predict --features pairmotion` |
-    | `actionformer_pairmotion_dinov2` | `uv run python -m models.actionformer.predict --features pairmotionemb` |
-    | `actionformer_pairmotion_videomae` | `uv run python -m models.actionformer.predict --features pairmotionvmae` |
-    | `sartab` | `uv run python -m models.sartab.predict` |
+    | Modal | `outputs/generalizability/modal/<batch>/holdout/<run>/{holdout}/predictions/<model>/{holdout}.csv`, batches {", ".join(f"`{_b}`" for _b in MODAL_HOLDOUT_BATCHES)} |
+    | local | `outputs/generalizability/holdout/final/{holdout}/predictions/<model>/{holdout}.csv` |
+    | rule-based | `outputs/generalizability/rule_based/predictions/{holdout}.csv` (no training step) |
 
-    `run.ps1` trains and predicts all of them in order. Per-frame predict commands accept
-    `[--threshold 0.5] [--min-seconds 7.5] [--min-fraction 0.9]`.
-    ActionFormer uses its saved interval selection settings; see its `--help` for overrides.
+    A run is used only when its `fold.json` gives `{holdout}` as the test video and all
+    {len(cv_videos)} other videos as the training videos. If more than one run has the same model and
+    reviewed-negatives setting, the first source in the table is used. If a model ran both with and without
+    reviewed hard negatives, the name of the run without them ends in `_without_negatives`.
+
+    | Source | Command |
+    |-|-|
+    | Modal | `modal run modal_runs/generalizability.py` (see its options for the holdout phase) |
+    | local | `uv run python -m evaluation.generalizability --final` |
+    | rule-based | `uv run python -m models.rule_based.predict --videos {holdout} --output-dir outputs/generalizability/rule_based/predictions` |
 
     Ground truth comes from finalized `circling_annotations_vid*.csv` files.
-    Each model is scored on the annotated videos it has prediction files for, including empty CSVs. The logistic regression and the rule-based detector cover 0028 and 0031 only.
+    """)
+    return (holdout,)
 
-    `CIRCLING_HARD_NEGATIVES=0.5` (`run.ps1 -HardNegatives 0.5`) makes half of the negative training segments
-    ones where the fish are close but not circling; those models are named `<model>_hn50`.
 
-    With `CIRCLING_LABELS=baseline` (`run.ps1 -Labels baseline`) the added models train on the logistic
-    regression's 15 hard-coded spans on 0028/0031, are named `<model>_15spans`, and this report shows only
-    them next to `logistic_regression` and `rule_based`. Otherwise it shows every model except the
-    `_15spans` ones. Evaluation always uses the finalized annotations.
-
-    The whole-video numbers include training frames for every learned model, and the rule-based
-    detector was tuned on video 0031, so none of them is a fully held-out evaluation. Held-out numbers
-    are in the held-out section below.
-
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
     ## Metrics
     ### Mean over Frames (MoF)
 
@@ -156,27 +133,31 @@ def _():
 
 
 @app.cell(hide_code=True)
-def _():
-    models = comparable_models()
-    mo.stop(not models, mo.md("No predictions found in `outputs/predictions/`."))
-    gt = read_ground_truth()
-    models = {_name: _folder for _name, _folder in models.items()
-              if set(prediction_video_ids(_folder)) & set(gt["video_id"])}
-    mo.stop(not models, mo.md("No predictions overlap the annotated videos."))
-    _gt_labels = read_ground_truth_labels()
-    predictions = {_name: read_predictions(_dir, labels=True, scores=True) for _name, _dir in models.items()}
-    evaluations = {
-        _name: evaluate(gt, _predicted, num_frames=VIDEO_FRAMES, gt_labels=_gt_labels,
-                        videos=prediction_video_ids(models[_name]))
-        for _name, _predicted in predictions.items()
+def _(holdout):
+    models = holdout_prediction_files()
+    mo.stop(not models, mo.md(f"No final holdout predictions found for `{holdout}`."))
+    gt = read_ground_truth().filter(pl.col("video_id") == holdout)
+    _gt_labels = read_ground_truth_labels().filter(pl.col("video_id") == holdout)
+    _num_frames = {holdout: VIDEO_FRAMES[holdout]} if holdout in VIDEO_FRAMES else None
+    _predictions = {_name: read_intervals(_path, labels=True, scores=True).filter(pl.col("video_id") == holdout)
+                    for _name, (_path, _, _) in models.items()}
+    _evaluations = {
+        _name: evaluate(gt, _predicted, num_frames=_num_frames, gt_labels=_gt_labels, videos=[holdout])
+        for _name, _predicted in _predictions.items()
     }
+    # Best F1@50 first, so the clip preview opens on the strongest model.
+    _order = sorted(_evaluations, key=lambda _name: -(_evaluations[_name][0].row(-1, named=True)["f1@50"] or 0))
+    models = {_name: models[_name] for _name in _order}
+    predictions = {_name: _predictions[_name] for _name in _order}
+    evaluations = {_name: _evaluations[_name] for _name in _order}
     return evaluations, gt, models, predictions
 
 
 @app.cell(hide_code=True)
-def _(evaluations, predictions):
+def _(evaluations, holdout, models, predictions):
     _comparison = pl.DataFrame([
-        {"model": _name, "predicted_spans": predictions[_name].height,
+        {"model": _name, "source": models[_name][1], "reviewed_negatives": models[_name][2],
+         "predicted_spans": predictions[_name].height,
          **{_key: _overall.get(_key) for _key in (
              "mof", "edit_score", "f1@10", "f1@25", "f1@50", "map@10", "map@30",
              "map@50", "map@70", "map_avg", "frame_precision", "frame_recall",
@@ -190,7 +171,7 @@ def _(evaluations, predictions):
         for _overall in [_results.row(-1, named=True)]
     ])
     mo.vstack([
-        mo.md(f"## Model comparison\n\nOverall metrics across each model’s available annotated videos · ground truth "
+        mo.md(f"## Model comparison\n\nFinal holdout metrics on `{holdout}` · ground truth "
               f"`{ANNOTATION_DIR.relative_to(ROOT)}/circling_annotations_vid*.csv`. "
               "Direction and cycle metrics pair segments at "
               f"IoU ≥ {LABEL_TAU / 100}; strict attribute columns use IoU ≥ 0.5. "
@@ -202,26 +183,10 @@ def _(evaluations, predictions):
     return
 
 
-@app.function(hide_code=True)
-def heldout_report(names):
-    return heldout_metrics(names)
-
-
 @app.cell(hide_code=True)
 def _(evaluations, gt, predictions):
-    _heldout = heldout_report(list(evaluations))
     _windows = window_report(gt, evaluations, predictions)
     mo.vstack([
-        mo.md("""
-        ## Held-out test metrics
-
-        From each model's `metrics.json`: the sampled test set of its own split, at its saved threshold.
-        The test unit is frames for the per-frame and MS-TCN models and 60 s windows for SARTAB.
-        The logistic regression uses its 15 training spans; windowed XGBoost uses its
-        sampled window split. The other learned models use the shared segment split.
-        """),
-        mo.ui.table(_heldout, selection=None, pagination=False) if _heldout.height
-        else mo.md("No `metrics.json` found."),
         mo.md("""
         ## 60 s windows (SARTAB resolution)
 
@@ -287,7 +252,7 @@ def _(models):
         mo.md("""
         ## Clip previews
 
-        Pose keypoints are colored by TrackID. Frames inside the predicted span
+        Predicted spans on the holdout video. Pose keypoints are colored by TrackID. Frames inside the predicted span
         and inside ground-truth circling are labelled in the top-left corner.
         Previews are cached in `outputs/clips/<model_name>/`.
         """),
@@ -297,18 +262,16 @@ def _(models):
 
 
 @app.cell(hide_code=True)
-def _(clip_model, gt, predictions):
+def _(clip_model, holdout, predictions):
     _predicted = predictions[clip_model.value]
-    mo.stop(_predicted.is_empty(), mo.md("No predicted spans to preview."))
-    _predicted = _predicted.filter(pl.col("video_id").is_in(gt["video_id"].unique().to_list()))
-    mo.stop(_predicted.is_empty(), mo.md("No predicted spans on annotated videos to preview."))
+    mo.stop(_predicted.is_empty(), mo.md(f"No predicted spans on `{holdout}` to preview."))
     _options = {
-        f"{_video} · {_start:,}–{_end:,} · {(_end - _start + 1) / FPS:.1f} s": (_video, _start, _end)
-        for _video, _start, _end in _predicted.select("video_id", "start", "end").iter_rows()
+        f"{_start:,}–{_end:,} · {(_end - _start + 1) / FPS:.1f} s": (_start, _end)
+        for _start, _end in _predicted.select("start", "end").iter_rows()
     }
     clip_selection = mo.ui.dropdown(options=_options, value=next(iter(_options)),
                                     label="Predicted span", allow_select_none=False)
-    clip_padding = mo.ui.number(start=0, stop=30, step=0.25, value=1, label="Padding (s)")
+    clip_padding = mo.ui.number(start=0, stop=30, step=0.25, value=0, label="Padding (s)")
     mo.hstack([clip_selection, clip_padding], justify="start")
     return clip_padding, clip_selection
 
@@ -366,8 +329,16 @@ def render_clip(video_id, start, end, gt_spans, output_dir, padding=0, width=648
 
 
 @app.cell(hide_code=True)
-def _(clip_model, clip_padding, clip_selection, evaluations, gt, predictions):
-    _video, _start, _end = clip_selection.value
+def _(
+    clip_model,
+    clip_padding,
+    clip_selection,
+    evaluations,
+    gt,
+    holdout,
+    predictions,
+):
+    _video, (_start, _end) = holdout, clip_selection.value
     _frame_count = evaluations[clip_model.value][0].filter(pl.col("video_id") == _video)["num_frames"].item()
     _padding = int(clip_padding.value * FPS)
     _preview_start, _preview_end = max(0, _start - _padding), min(_frame_count - 1, _end + _padding)
@@ -413,10 +384,8 @@ def _(clip_model, clip_padding, clip_selection, evaluations, gt, predictions):
 
 
 @app.cell(hide_code=True)
-def _(clip_model, clip_padding, clip_selection, evaluations, gt):
-    _video, _start, _end = clip_selection.value
-    mo.stop(_video not in set(evaluations[clip_model.value][0]["video_id"]),
-            mo.md("This video has no ground truth available for preview."))
+def _(clip_model, clip_padding, clip_selection, evaluations, gt, holdout):
+    _video, (_start, _end) = holdout, clip_selection.value
     mo.stop(not (DATA_DIR / f"{_video}.mp4").exists() and f"{_video}.mp4" not in VIDEO_URLS,
             mo.md(f"Preview unavailable: add `data/{_video}.mp4`."))
     mo.stop(not (DATA_DIR / f"{_video}.parquet").exists() and f"{_video}.parquet" not in TABLE_URLS,

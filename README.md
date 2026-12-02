@@ -10,7 +10,7 @@ uv sync --locked
 
 `uv sync` installs the locked dependencies and the required Python version. Open the
 local URL printed by marimo to use the notebook. `model_performance_report.py` evaluates
-the committed predictions in `outputs/predictions/`. On first launch it downloads the pose and
+the final holdout predictions on `0028_vid` in `outputs/generalizability/`. On first launch it downloads the pose and
 pair Parquet files into `data/` (about 260 MB per video). Clip previews stream only the frames
 they need from the source videos (about 13 s to start, then cached in `outputs/clips/`); a video
 already in `data/` is used instead. Scripts that scan whole videos still need local copies.
@@ -69,9 +69,9 @@ uv run --with modal==1.6.4 modal run --detach modal_runs/generalizability.py \
   data-cleaning rules and notebook it relies on.
 - `models/xgboost/`: marimo training notebook using centered 121-frame windows of
   the cleaned rule-based distance and rotation features, with 70/30 holdout and full-video evaluation.
-- `model_performance_report.py`: evaluation metrics for every model in `outputs/predictions/`,
-  using the functions from `evaluation/evaluate.py`, plus pose-overlay clip previews of
-  predicted spans.
+- `model_performance_report.py`: final holdout metrics on the seeded holdout video (`0028_vid`)
+  for every model run in `outputs/generalizability/`, using the functions from
+  `evaluation/evaluate.py`, plus pose-overlay clip previews of the predicted spans.
 - `models/mstcn_dlc2action/`: MS-TCN action segmentation (DLC2Action) on pose, pair features
   and DINOv2 crop embeddings
 - `models/rl_fqi/`: offline reinforcement-learning agent (Boosted Fitted Q-Iteration) that labels

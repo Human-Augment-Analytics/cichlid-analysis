@@ -1,0 +1,30 @@
+{
+  "test_video": "0031_vid",
+  "train_videos": [
+    "0007_vid",
+    "0037_vid",
+    "vid3-v13_d13",
+    "vid5-v07_d05",
+    "vid6-v18_d18",
+    "vid7-v02_d00"
+  ],
+  "seed": 42,
+  "models": {
+    "rl_dt_turns_live_combo_recover_openw3_u50k": {
+      "annotated_negatives": true,
+      "train_seconds": 450.0,
+      "predict_seconds": 6.8,
+      "predictions": "predictions/rl_dt_turns_live_combo_recover_openw3_u50k/0031_vid.csv"
+    },
+    "rl_dt_turns_live_combo_recover_openw3_min3s_u50k": {
+      "annotated_negatives": true,
+      "train_seconds": 0.0,
+      "decodes": "rl_dt_turns_live_combo_recover_openw3_u50k",
+      "predict_seconds": 1.8,
+      "predictions": "predictions/rl_dt_turns_live_combo_recover_openw3_min3s_u50k/0031_vid.csv"
+    }
+  },
+  "prepared": [
+    "pair"
+  ]
+}
