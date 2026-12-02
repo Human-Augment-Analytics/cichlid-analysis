@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from evaluation.evaluate import GROUND_TRUTH, evaluate, read_intervals, read_predictions
+from evaluation.evaluate import GROUND_TRUTH, evaluate, read_ground_truth, read_predictions
 from models.logistic_regression.postprocess import find_positive_spans
 from models.logistic_regression.train import CIRCLING_SPANS_BY_VIDEO, VIDEO_FRAMES
 from models.mstcn_dlc2action import predict as mstcn_predict
@@ -64,8 +64,9 @@ class SamplingTest(unittest.TestCase):
 
 class AnnotationsTest(unittest.TestCase):
     def test_finalized_annotations_read_like_evaluate(self):
+        # GROUND_TRUTH is the list of per-video finalized annotation files.
         spans = mstcn_train.read_annotations(GROUND_TRUTH)
-        gt = read_intervals(GROUND_TRUTH)
+        gt = read_ground_truth(GROUND_TRUTH)
         for video, intervals in spans.items():
             expected = sorted(gt.filter(pl.col('video_id') == video).select('start', 'end').iter_rows())
             self.assertEqual(intervals, expected)
@@ -118,8 +119,8 @@ class PredictTest(unittest.TestCase):
                                                'duration_seconds', 'positive_fraction'])
                 self.assertEqual(got['StartFrame'].to_list(), expected['start_frame'].to_list())
                 self.assertEqual(got['EndFrame'].to_list(), expected['end_frame'].to_list())
-            results, _ = evaluate(read_intervals(GROUND_TRUTH), read_predictions(out / 'predictions' / 'm'),
-                                  num_frames=VIDEO_FRAMES)
+            gt = read_ground_truth(GROUND_TRUTH).filter(pl.col('video_id').is_in(list(VIDEO_FRAMES)))
+            results, _ = evaluate(gt, read_predictions(out / 'predictions' / 'm'), num_frames=VIDEO_FRAMES)
             self.assertEqual(results['video_id'].to_list(), ['0028_vid', '0031_vid', 'overall'])
 
 
@@ -144,8 +145,12 @@ class PreflightAnnotationsTest(unittest.TestCase):
         return report
 
     def test_set_file_passes_and_missing_file_fails(self):
+        from models.common.config import write_finalized_spans
+
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(self.run_check(GROUND_TRUTH, tmp).errors, 0)
+            # MSTCN_FINALIZED_ANNOTATIONS names one CSV: the merged finalized spans, as run_fold writes them.
+            source = write_finalized_spans(Path(tmp) / 'finalized_spans.csv')
+            self.assertEqual(self.run_check(source, tmp).errors, 0)
             self.assertEqual(self.run_check(Path(tmp) / 'nope.csv', tmp).errors, 1)
 
 
