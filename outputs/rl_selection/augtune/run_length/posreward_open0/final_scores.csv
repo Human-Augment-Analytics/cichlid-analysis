@@ -1,0 +1,4 @@
+run,split,folds,f1@50,sd,frame_f1,precision,recall,pred_spans,gt_spans
+"current reward, open 0.7",7 folds,7,0.77,0.053,0.871,0.911,0.844,508,568
+"positive reward, open 0",7 folds,7,0.781,0.04,0.877,0.909,0.857,522,568
+"positive reward, open 0.7",7 folds,7,0.779,0.042,0.872,0.911,0.846,516,568

@@ -1,0 +1,5 @@
+run,split,folds,f1@50,sd,frame_f1,precision,recall,pred_spans,gt_spans
+combo 10k,7 folds,7,0.701,0.102,0.791,0.911,0.715,418,568
+combo 20k,7 folds,7,0.753,0.061,0.847,0.906,0.803,485,568
+combo 30k,7 folds,7,0.766,0.044,0.862,0.906,0.833,497,568
+combo 50k,7 folds,7,0.77,0.053,0.871,0.911,0.844,508,568
