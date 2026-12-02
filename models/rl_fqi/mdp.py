@@ -37,6 +37,10 @@ Rewards (in units of one correctly labelled step)
 * The label of step ``t`` earns ``step_reward`` if it matches the annotation and ``-step_reward`` if
   not, the same for both labels. ``y_t`` is the annotated circling fraction of the step's frames, so
   labelling it circling earns ``step_reward * (2 y_t - 1)`` and background ``step_reward * (1 - 2 y_t)``.
+  ``background_reward`` (1 by default) scales the reward for correctly labelled background: background earns
+  ``step_reward * (background_reward * (1 - y_t) - y_t)``. With 0, a correct background step earns nothing while a
+  missed circling step still costs ``step_reward`` and a false circling step still costs ``step_reward``: compared
+  with the annotation's own labelling, a missed circling step then loses 2 units and a false one only 1.
 * Each span change, opening (``m = 0``, ``a = 1``) or closing (``m = 1``, ``a = 0``), costs
   ``switch_cost``.
 * Closing a span (``m = 1``, ``a = 0``), or leaving one open at the last step, costs
@@ -46,6 +50,17 @@ Rewards (in units of one correctly labelled step)
 * ``mismatch_rule='no_overlap'`` changes the penalty: only a closed span that overlaps no annotated
   span (IoU 0) costs ``mismatch_cost``. A span with 0 < IoU < ``match_iou`` earns nothing, and one with
   IoU >= ``match_iou`` earns ``match_bonus``. The default, ``'below_match'``, is the rule above.
+
+* ``no_overlap_cost`` (0 by default): a further ``-no_overlap_cost`` when a closed span (or one open at the
+  last step) overlaps no annotated span at all (IoU 0), on top of ``mismatch_cost``: a false alarm costs more
+  than a span that found a bout but missed the IoU threshold.
+* ``miss_cost`` (0 by default): at the last step of each annotated span, a further ``-miss_cost`` if no
+  step that covers the span's frames was labelled circling (the span is missed completely, so no predicted
+  frame overlaps it). The state tells: at that step the action is background and, unless the span has one
+  step, the mode has been background since before the span's first step (``duration >= t - first``; the
+  durations must not be capped, as in the Decision Transformer's trajectories). The step rewards already
+  cost a missed span about one unit per step; without this term a missed span costs less than a false span
+  of the same length, which also pays ``switch_cost`` twice and ``mismatch_cost``.
 
 ``match_bonus`` is 0 by default. With discounting, a positive bonus is worth more the sooner it is
 paid, so the agent learns to close a span as soon as it covers half of an annotated span, then
@@ -74,6 +89,9 @@ class Reward:
     mismatch_cost: float = 10.0
     match_iou: float = 0.5
     mismatch_rule: str = 'below_match'  # or 'no_overlap' (see the module docstring)
+    miss_cost: float = 0.0  # cost of an annotated span with no step labelled circling (module docstring)
+    background_reward: float = 1.0  # reward for a correctly labelled background step (0: positive labels only)
+    no_overlap_cost: float = 0.0  # extra cost of a closed span that overlaps no annotated span (module docstring)
 
     def as_dict(self):
         return asdict(self)
@@ -178,7 +196,8 @@ def rewards(t, mode, duration, action, labels, spans, frame_count, reward, step=
     action = np.broadcast_to(np.asarray(action), t.shape)
     y = labels[t]
     # Symmetric: +step_reward per frame-share whose label matches the annotation, -step_reward otherwise.
-    out = reward.step_reward * np.where(action == 1, 2 * y - 1, 1 - 2 * y)
+    # With background_reward b (1 by default): background earns b * (1 - y) - y, so b = 0 rewards positive labels only.
+    out = reward.step_reward * np.where(action == 1, 2 * y - 1, reward.background_reward * (1 - y) - y)
     out -= np.where(action != mode, reward.switch_cost, 0.0)
     last = len(labels) - 1
     close = (mode == 1) & (action == 0)
@@ -196,7 +215,35 @@ def rewards(t, mode, duration, action, labels, spans, frame_count, reward, step=
         else:
             raise ValueError(f'unknown mismatch_rule {reward.mismatch_rule!r} (below_match or no_overlap)')
         out[ends] += np.where(iou >= reward.match_iou, reward.match_bonus, 0.0) - np.where(missed, reward.mismatch_cost, 0.0)
+        out[ends] -= np.where(iou <= 0, reward.no_overlap_cost, 0.0)
+    if reward.miss_cost:
+        out -= reward.miss_cost * missed_span_end(t, mode, duration, action, spans, step)
     return out
+
+
+def missed_span_end(t, mode, duration, action, spans, step=STEP):
+    """True where step ``t`` is the last step of an annotated span and no step of the span was labelled circling.
+
+    The steps that cover span frames [s, e] are ``s // step`` to ``e // step``. ``mode`` and ``duration`` are the
+    previous action and the number of steps it has lasted (``trajectory_states``), so background since before the
+    span's first step ``f`` means ``mode == 0`` and ``duration >= t - f``.
+    """
+    spans = np.asarray(spans, dtype=np.int64).reshape(-1, 2)
+    first_of = {}
+    for s, e in spans:  # merged spans; two short spans can end in the same step: the earlier first step counts
+        last = int(e // step)
+        first_of[last] = min(first_of.get(last, last), int(s // step))
+    if not first_of:
+        return np.zeros(np.shape(t), dtype=bool)
+    lasts = np.fromiter(first_of, dtype=np.int64)
+    firsts = np.fromiter(first_of.values(), dtype=np.int64)
+    order = np.argsort(lasts)
+    lasts, firsts = lasts[order], firsts[order]
+    index = np.clip(np.searchsorted(lasts, t), 0, len(lasts) - 1)
+    at_end = lasts[index] == t
+    first = firsts[index]
+    background_before = (t == first) | ((mode == 0) & (duration >= t - first))
+    return at_end & (action == 0) & background_before
 
 
 def greedy_rollout(q_table):
