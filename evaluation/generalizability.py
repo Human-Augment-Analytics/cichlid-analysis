@@ -206,14 +206,6 @@ LIVE_EXPERIMENTS['rl_dt_turns_live_swap_step5'] = ('dt', LIVE_EXPERIMENTS['rl_dt
 # F1@50 0.586 -> 0.757 from 10k to 30k updates. Full-video F1@50 on the test video every 2,500 updates (logged only).
 LIVE_EXPERIMENTS['rl_dt_turns_live_swap_30k'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT_OPEN07, '--updates', '30000',
                                                         '--eval-every', '2500'])
-# Run-length study (PACE): swap and combo augmentation at 10k, 20k, 30k and 50k updates, each with its own cosine
-# schedule, and full-video F1@50 on the test video every 2,500 updates (logged only).
-for _aug, _flags in (('swap', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT_OPEN07]),
-                     ('combo', LIVE_EXPERIMENTS['rl_dt_turns_live_combo'][1])):
-    for _k in (10, 20, 30, 50):
-        LIVE_EXPERIMENTS[f'rl_dt_turns_live_{_aug}_len{_k}k'] = ('dt', [*_flags, '--updates', str(_k * 1000),
-                                                                       '--eval-every', '2500'])
-RUN_LENGTH_MODELS = [f'rl_dt_turns_live_{aug}_len{k}k' for aug in ('swap', 'combo') for k in (10, 20, 30, 50)]
 # F1@50 against training length: swap and combo augmentation, 10k-50k updates (each with its cosine schedule over
 # the whole run), full-video F1@50 on the fold's test video every 2,500 updates (logged only). PACE, 2026-12-01.
 _COMBO_AUGMENT = ['--augment-copies', '2', '--augment-swap', '1', '--augment-speed', '0.25', '--augment-dropout', '0.05',

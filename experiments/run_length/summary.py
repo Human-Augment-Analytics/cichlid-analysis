@@ -1,6 +1,6 @@
 """Final 7-fold F1@50 against run length, from the curve_points.csv / per-fold scores that analyze.py wrote.
 
-    python experiments/run_length/summary.py outputs/rl_selection/augtune/run_length/pace
+    python experiments/run_length/summary.py outputs/rl_selection/augtune/run_length/dt_updates
 
 Run labels must look like '<augmentation> <N>k' (for example 'swap 20k'); other runs are ignored. Writes
 f1_vs_run_length.png (mean of the folds, error bars = standard error over folds, thin lines = single folds) and
