@@ -28,9 +28,13 @@ with app.setup(hide_code=True):
     BASELINE_MODAL_BATCH = os.environ.get("CIRCLING_BASELINE_MODAL_BATCH", "baseline-holdout")
     MATCHED_BASELINE_BATCH = "baseline-holdout-without-negatives"
     RL_MODEL = "rl_fqi_turns"
-    # Live Decision Transformer with the stage-2 augmentation combination (outputs/rl_selection/augtune).
-    DT_MODAL_BATCH = os.environ.get("CIRCLING_DT_MODAL_BATCH", "dt-combo")
-    DT_MODEL = "rl_dt_turns_live_combo"
+    # Selected live Decision Transformer (outputs/rl_selection/augtune/run_length/recover): combined augmentation,
+    # 50k updates, positive-label reward, opening threshold 0 and missed-bout recovery training; as trained and
+    # with the annotation protocol's 3 s minimum bout length applied to its spans.
+    DT_MODAL_BATCH = os.environ.get("CIRCLING_DT_MODAL_BATCH", "dt-recover")
+    DT_MODEL = "rl_dt_turns_live_combo_recover_openw3_u50k"
+    DT_MIN3S_MODEL = "rl_dt_turns_live_combo_recover_openw3_min3s_u50k"
+    DT_MODELS = (DT_MODEL, DT_MIN3S_MODEL)
     BASELINE_MODELS = sorted(name for name in MODELS if not name.startswith("rl_"))
 
     METRICS = ("mof", "edit_score", "f1@10", "f1@25", "f1@50", "frame_precision", "frame_recall",
@@ -101,7 +105,8 @@ def _(cv_videos, holdout):
             subset=["model", "test_video"], maintain_order=True)
     _dt = fold_results(MODAL_DIR / DT_MODAL_BATCH / "folds", nested=True)
     if not _dt.is_empty():
-        _dt = _dt.filter(pl.col("model") == DT_MODEL).unique(subset=["model", "test_video"], maintain_order=True)
+        _dt = _dt.filter(pl.col("model").is_in(DT_MODELS)).unique(subset=["model", "test_video"],
+                                                                   maintain_order=True)
         _modal = pl.concat([_modal, _dt], how="diagonal_relaxed") if not _modal.is_empty() else _dt
     if not folds.is_empty():
         folds = folds.filter(~pl.col("model").str.starts_with("rl_") | (pl.col("model") == RL_MODEL))
@@ -188,12 +193,19 @@ def _(cv_videos, folds, holdout, metrics):
           reviewed hard negatives and standard settings. It was selected from the existing seven-fold
           Boosted FQI results, where turns features scored 0.792 and pair-motion features scored 0.711.
           The final test uses the separate holdout.
-        - **Modal, live Decision Transformer.** `rl_dt_turns_live_combo` is the causal (live) Decision
-          Transformer of `models/rl_deep` with the stage-2 augmentation set of `outputs/rl_selection/augtune`.
-          Each training video gets a mirrored copy and 2 randomly transformed copies. The transforms are:
-          fish 1 and 2 exchanged, playback speed changed, short one-fish gaps added, and Gaussian noise
-          added. On the six-video development check it scored F1@50 0.800 and 0.798 (two seeds). It ran
-          on an L40S GPU, with reviewed hard negatives.
+        - **Modal, live Decision Transformer.** `rl_dt_turns_live_combo_recover_openw3_u50k` is the causal
+          (live) Decision Transformer of `models/rl_deep`, 50,000 updates on an L40S GPU with reviewed hard
+          negatives. Each training video gets a mirrored copy and 2 randomly transformed copies (fish 1 and 2
+          exchanged, playback speed changed, short one-fish gaps, Gaussian noise). Its reward gives nothing for a
+          correctly labelled background step (`--background-reward 0`), costs 50 for an annotated bout with no
+          circling label (`--miss-cost 50`) and is discounted by 0.99 per half-second step. It opens a bout when
+          circling is more likely than background (threshold 0). Recovery training teaches it to open a bout late
+          after missing its start: 4 of its 16 training trajectories keep a noisy label history (each bout left out
+          with probability 0.5) with the annotation as targets (`--recovery-variants 4 --recovery-miss-prob 0.5`),
+          and circling targets after a background label count 3 times in the loss (`--open-loss-weight 3`).
+          It looks 4 s ahead. `rl_dt_turns_live_combo_recover_openw3_min3s_u50k` is the same model's spans
+          with those shorter than 3 s removed (the annotation protocol's minimum bout length); live, that adds
+          up to 3 s of latency. Development history: `outputs/rl_selection/augtune/run_length/`.
         - **fold run.** `evaluation/generalizability.py` as a Slurm array on PACE.
           `reviewed_negatives` is the setting `fold.json` records for each model (`unknown` when
           the record predates it). The current `xgboost_*` train CLIs add the reviewed negatives by
@@ -290,7 +302,8 @@ def _(combined, holdout):
             subset=["model", "test_video", "reviewed_negatives"], maintain_order=True)
     _dt = fold_results(MODAL_DIR / DT_MODAL_BATCH / "holdout", final=True, nested=True)
     if not _dt.is_empty():
-        _dt = _dt.filter(pl.col("model") == DT_MODEL).unique(subset=["model", "test_video"], maintain_order=True)
+        _dt = _dt.filter(pl.col("model").is_in(DT_MODELS)).unique(subset=["model", "test_video"],
+                                                                   maintain_order=True)
     _local = fold_results(HOLDOUT_DIR, final=True)
     if not _local.is_empty():
         _local = _local.filter(pl.col("model").is_in([RL_MODEL, *BASELINE_MODELS]))
@@ -333,14 +346,22 @@ def _(combined, holdout):
         if not _fqi_cv.is_empty():
             _fqi_summary += (f" Its seven development folds averaged **{_fqi_cv['f1@50'][0]:.3f} F1@50** "
                              f"with SD **{_fqi_cv['f1@50_std'][0]:.3f}**.")
-    _dt_cv = combined.filter((pl.col("model") == DT_MODEL) & pl.col("complete")).head(1)
     _dt_summary = "Live Decision Transformer holdout results are pending."
-    if not _dt.is_empty():
-        _dt_summary = (f"**The live Decision Transformer with combined augmentation** scored "
-                       f"**{_dt['f1@50'][0]:.3f} F1@50** and **{_dt['frame_f1'][0]:.3f} frame F1** on `{holdout}`.")
-        if not _dt_cv.is_empty():
-            _dt_summary += (f" Its seven development folds averaged **{_dt_cv['f1@50'][0]:.3f} F1@50** "
-                            f"with SD **{_dt_cv['f1@50_std'][0]:.3f}**.")
+    _dt_parts = []
+    for _name, _label in ((DT_MODEL, "as trained"), (DT_MIN3S_MODEL, "with spans under 3 s removed")):
+        _row = _dt.filter(pl.col("model") == _name) if not _dt.is_empty() else _dt
+        if _row.is_empty():
+            continue
+        _part = (f"{_label}: **{_row['f1@50'][0]:.3f} F1@50** and **{_row['frame_f1'][0]:.3f} frame F1** "
+                 f"on `{holdout}`")
+        _cv = combined.filter((pl.col("model") == _name) & pl.col("complete")).head(1)
+        if not _cv.is_empty():
+            _part += (f" (seven development folds: **{_cv['f1@50'][0]:.3f} F1@50**, "
+                      f"SD **{_cv['f1@50_std'][0]:.3f}**)")
+        _dt_parts.append(_part)
+    if _dt_parts:
+        _dt_summary = ("**The live Decision Transformer with missed-bout recovery training** scored "
+                       + "; ".join(_dt_parts) + ".")
     _done = _baselines["model"].unique().to_list() if not _baselines.is_empty() else []
     _pending = sorted(set(BASELINE_MODELS) - set(_done))
     _status = f"Modal holdout results are available for **{len(_done)} of {len(BASELINE_MODELS)}** registered baselines."
