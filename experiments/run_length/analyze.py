@@ -6,8 +6,8 @@
 
 Each --run is LABEL=FOLDS_ROOT:MODEL. The folds root holds <lane>/<test video>/ (Modal) or <test video>/ (PACE)
 fold folders; every fold folder has <MODEL>/training_curve.csv with `heldout_f1@50` every --eval-every updates
-(the fold's test video, logged only) and the fold's final predictions. Writes f1_vs_updates.png, final_scores.csv
-and curve_points.csv to --out and prints the tables.
+(the fold's test video, logged only) and the fold's final predictions. Writes f1_vs_updates.png, final_scores.csv,
+fold_scores.csv and curve_points.csv to --out and prints the tables.
 
 Reference lines: the 7-fold F1@50 of rl_dt_turns_live_swap (10k updates) and xgboost_turns_live.
 """
@@ -64,7 +64,7 @@ def loss_figure(runs, cv, out):
             continue
         table = pl.concat(rows, how='diagonal_relaxed')
         mean = table.group_by('update').agg(pl.col('loss', 'heldout_f1@50').mean(), pl.len().alias('n')).sort('update')
-        mean = mean.filter(pl.col('n') == len(cv))
+        mean = mean.filter(pl.col('n') == len(rows))  # updates every fold of this run logged
         loss_axis.plot(mean['update'], mean['loss'], color=color, linewidth=2.5, label=f'{label}: mean of {len(rows)} folds')
         scores = mean.filter(pl.col('heldout_f1@50').is_not_null())
         f1_axis.plot(scores['update'], scores['heldout_f1@50'], color=color, linewidth=2.5, marker='o', markersize=5,
@@ -74,7 +74,7 @@ def loss_figure(runs, cv, out):
     loss_axis.title.set_fontsize(10)
     for (name, value), style in zip(REFERENCES.items(), ('--', ':')):
         f1_axis.axhline(value, color='#374151', linestyle=style, linewidth=1.2, label=f'{name} ({value})')
-    f1_axis.set(xlabel='training update', ylabel='held-out F1@50\n(mean of the 7 folds)', ylim=(0.4, 0.9))
+    f1_axis.set(xlabel='training update', ylabel='held-out F1@50\n(mean of the folds)', ylim=(0.4, 0.9))
     for axis in (loss_axis, f1_axis):
         axis.grid(color='#e5e7eb', linewidth=0.8)
         axis.spines[['top', 'right']].set_visible(False)
@@ -116,7 +116,7 @@ def main():
         if by_video:
             mean = (pl.concat([c.with_columns(test_video=pl.lit(v)) for v, c in by_video.items()])
                     .group_by('update').agg(pl.col('heldout_f1@50').mean(), pl.len().alias('folds')).sort('update'))
-            complete = mean.filter(pl.col('folds') == len(cv))
+            complete = mean.filter(pl.col('folds') == len(by_video))  # updates every fold of this run logged
             axis.plot(complete['update'], complete['heldout_f1@50'], color=color, linewidth=2.5, marker='o',
                       markersize=5, label=f'{label}: mean of {len(by_video)} folds')
         scores = final_scores(ROOT / root, model).filter(pl.col('test_video').is_in(cv))
@@ -154,6 +154,8 @@ def main():
         means.write_csv(args.out / 'curve_means.csv')
     if finals:
         final = pl.concat(finals, how='diagonal_relaxed')
+        final.select('run', 'split', 'test_video', 'f1@50', 'frame_f1', 'frame_precision', 'frame_recall',
+                     'pred_segments', 'gt_segments').sort('run', 'test_video').write_csv(args.out / 'fold_scores.csv')
         summary = (final.group_by('run', 'split')
                    .agg(pl.len().alias('folds'), pl.col('f1@50').mean().round(3),
                         pl.col('f1@50').std().round(3).alias('sd'), pl.col('frame_f1').mean().round(3),
