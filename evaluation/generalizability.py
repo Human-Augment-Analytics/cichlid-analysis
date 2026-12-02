@@ -147,17 +147,21 @@ for _name, _algorithm, _feature, _flags in (
 
 _LIVE_AUGMENT = ['--mirror', '--empty-margin', '290', '--background-share', '0.05', '--background-chunk', '60']
 _SWAP_AUGMENT = ['--augment-copies', '1', '--augment-swap', '1']
-_LIVE_DT = ['--window-steps', '8', '--bout-open-margin', '0.7', '--mirror-inference', '1',
-            '--bout-length-loss-power', '1']
+# Live DT flags of the models registered before 2026-12-02 (opening threshold 0.7; their results used it).
+_LIVE_DT_OPEN07 = ['--window-steps', '8', '--bout-open-margin', '0.7', '--mirror-inference', '1',
+                   '--bout-length-loss-power', '1']
+# Default for new live DTs: opening threshold 0 (open when circling is more likely than background).
+_LIVE_DT = [('0' if previous == '--bout-open-margin' else flag)
+            for previous, flag in zip([None, *_LIVE_DT_OPEN07], _LIVE_DT_OPEN07)]
 _TUNED_LIVE_DT = ['--window-steps', '8', '--bout-open-margin', '1.0', '--mirror-inference', '1',
                   '--bout-length-loss-power', '1', '--learning-rate', '6e-4', '--updates', '15000']
 LIVE_EXPERIMENTS = {
     'rl_fqi_turns_live_filtered': ('fqi', _LIVE_AUGMENT),
     'rl_fqi_turns_live_swap': ('fqi', [*_LIVE_AUGMENT, *_SWAP_AUGMENT]),
-    'rl_dt_turns_live_filtered': ('dt', [*_LIVE_AUGMENT, *_LIVE_DT]),
-    'rl_dt_turns_live_swap_nooverlap': ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT,
+    'rl_dt_turns_live_filtered': ('dt', [*_LIVE_AUGMENT, *_LIVE_DT_OPEN07]),
+    'rl_dt_turns_live_swap_nooverlap': ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT_OPEN07,
                                              '--mismatch-rule', 'no_overlap']),
-    'rl_dt_turns_live_swapcopy': ('dt', [*_LIVE_AUGMENT, *_LIVE_DT, '--swap-copy-features', '1']),
+    'rl_dt_turns_live_swapcopy': ('dt', [*_LIVE_AUGMENT, *_LIVE_DT_OPEN07, '--swap-copy-features', '1']),
     'rl_dt_turns_live_hp01': ('dt', [*_TUNED_LIVE_DT, '--token-width', '128', '--blocks', '4',
                                     '--dropout', '0.2', '--context-steps', '64', '--mirror', '--empty-margin', '290',
                                     '--background-share', '0.15', '--background-chunk', '60', *_SWAP_AUGMENT]),
@@ -168,7 +172,7 @@ LIVE_EXPERIMENTS = {
     # training video with swap, speed, track dropout and noise. Proxy F1@50 0.800 and 0.798 (seeds 0, 1).
     'rl_dt_turns_live_combo': ('dt', [*_LIVE_AUGMENT, '--augment-copies', '2', '--augment-swap', '1',
                                      '--augment-speed', '0.25', '--augment-dropout', '0.05', '--augment-noise', '0.1',
-                                     *_LIVE_DT]),
+                                     *_LIVE_DT_OPEN07]),
 }
 # The same with 3 times the updates (the cosine schedule stretches with them), to look for double descent.
 LIVE_EXPERIMENTS['rl_dt_turns_live_combo_30k'] = ('dt', [*LIVE_EXPERIMENTS['rl_dt_turns_live_combo'][1],
@@ -179,7 +183,7 @@ LIVE_EXPERIMENTS['rl_dt_turns_live_combo_2k'] = ('dt', [*LIVE_EXPERIMENTS['rl_dt
                                                         '--updates', '2000'])
 # Double-descent test (outputs/rl_selection/augtune/double_descent/FINDINGS.md): no regularisation (constant learning
 # rate, no weight decay, no dropout, mirror copy only), 200k updates, full-video F1@50 on the test video every 10k.
-_DOUBLE_DESCENT = [*_LIVE_AUGMENT, *_LIVE_DT, '--lr-schedule', 'constant', '--weight-decay', '0', '--dropout', '0',
+_DOUBLE_DESCENT = [*_LIVE_AUGMENT, *_LIVE_DT_OPEN07, '--lr-schedule', 'constant', '--weight-decay', '0', '--dropout', '0',
                    '--updates', '200000', '--eval-every', '10000']
 LIVE_EXPERIMENTS['rl_dt_turns_live_dd_base'] = ('dt', _DOUBLE_DESCENT)  # 0.72M parameters
 LIVE_EXPERIMENTS['rl_dt_turns_live_dd_large'] = ('dt', [*_DOUBLE_DESCENT, '--token-width', '256', '--blocks', '6'])
@@ -189,7 +193,7 @@ LIVE_EXPERIMENTS['rl_dt_turns_live_dd_large'] = ('dt', [*_DOUBLE_DESCENT, '--tok
 # 192-step (32 s) context, 360-step (60 s) near-bout sampling, and the discount and step reward per 5-frame step
 # give the same horizon and reward per second (0.95 ** (1 / 3) and 1 / 3).
 _EARLY_STOP = ['--early-stop-patience', '8']
-LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT, *_EARLY_STOP])
+LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT_OPEN07, *_EARLY_STOP])
 LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'] = ('dt', [
     *_LIVE_AUGMENT, *_SWAP_AUGMENT, '--window-steps', '24', '--bout-open-margin', '0.7', '--mirror-inference', '1',
     '--bout-length-loss-power', '1', '--context-steps', '192', '--near-steps', '360', '--gamma', '0.98305',
@@ -200,11 +204,11 @@ LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'] = ('dt', [
 LIVE_EXPERIMENTS['rl_dt_turns_live_swap_step5'] = ('dt', LIVE_EXPERIMENTS['rl_dt_turns_live_swap_es_step5'][1][:-2])
 # Swap augmentation only, 30,000 updates (cosine schedule over all of them): on 0031_vid the combo setting gained
 # F1@50 0.586 -> 0.757 from 10k to 30k updates. Full-video F1@50 on the test video every 2,500 updates (logged only).
-LIVE_EXPERIMENTS['rl_dt_turns_live_swap_30k'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT, '--updates', '30000',
+LIVE_EXPERIMENTS['rl_dt_turns_live_swap_30k'] = ('dt', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT_OPEN07, '--updates', '30000',
                                                         '--eval-every', '2500'])
 # Run-length study (PACE): swap and combo augmentation at 10k, 20k, 30k and 50k updates, each with its own cosine
 # schedule, and full-video F1@50 on the test video every 2,500 updates (logged only).
-for _aug, _flags in (('swap', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT]),
+for _aug, _flags in (('swap', [*_LIVE_AUGMENT, *_SWAP_AUGMENT, *_LIVE_DT_OPEN07]),
                      ('combo', LIVE_EXPERIMENTS['rl_dt_turns_live_combo'][1])):
     for _k in (10, 20, 30, 50):
         LIVE_EXPERIMENTS[f'rl_dt_turns_live_{_aug}_len{_k}k'] = ('dt', [*_flags, '--updates', str(_k * 1000),
@@ -217,7 +221,41 @@ _COMBO_AUGMENT = ['--augment-copies', '2', '--augment-swap', '1', '--augment-spe
 for _aug, _aug_flags in (('swap', _SWAP_AUGMENT), ('combo', _COMBO_AUGMENT)):
     for _thousands in (10, 20, 30, 50):
         LIVE_EXPERIMENTS[f'rl_dt_turns_live_{_aug}_u{_thousands}k'] = ('dt', [
-            *_LIVE_AUGMENT, *_aug_flags, *_LIVE_DT, '--updates', str(_thousands * 1000), '--eval-every', '2500'])
+            *_LIVE_AUGMENT, *_aug_flags, *_LIVE_DT_OPEN07, '--updates', str(_thousands * 1000), '--eval-every', '2500'])
+# Missed-bout penalty (2026-12-02): combo at 50k updates plus Reward.miss_cost, the cost of an annotated bout with no
+# step labelled circling: 10 (the size of mismatch_cost for a false span) and 50 (about the step-reward loss of
+# missing a typical 20 s bout). Compare with rl_dt_turns_live_combo_u50k (miss_cost 0).
+MISS_COST_MODELS = []
+for _cost in (10, 50):
+    MISS_COST_MODELS.append(f'rl_dt_turns_live_combo_miss{_cost}_u50k')
+    LIVE_EXPERIMENTS[MISS_COST_MODELS[-1]] = ('dt', [*_LIVE_AUGMENT, *_COMBO_AUGMENT, *_LIVE_DT_OPEN07, '--miss-cost', str(_cost),
+                                                    '--updates', '50000', '--eval-every', '2500'])
+# Shorter background margin (2026-12-02): combo at 50k updates, but filter_empty keeps only steps within 60 s of an
+# event (instead of 290 s) plus the random 5% of 60 s background chunks. Compare with rl_dt_turns_live_combo_u50k.
+LIVE_EXPERIMENTS['rl_dt_turns_live_combo_margin60_u50k'] = ('dt', [
+    *[('60' if previous == '--empty-margin' else flag) for previous, flag in zip([None, *_LIVE_AUGMENT], _LIVE_AUGMENT)],
+    *_COMBO_AUGMENT, *_LIVE_DT_OPEN07, '--updates', '50000', '--eval-every', '2500'])
+# Positive-label reward (2026-12-02): combo at 50k updates; a correctly labelled background step earns nothing
+# (Reward.background_reward 0; wrong labels still cost 1), missed-bout penalty 50, discount 0.99 (was 0.95).
+# Compare with rl_dt_turns_live_combo_u50k (symmetric reward, no missed-bout penalty, discount 0.95).
+LIVE_EXPERIMENTS['rl_dt_turns_live_combo_posreward_u50k'] = ('dt', [
+    *_LIVE_AUGMENT, *_COMBO_AUGMENT, *_LIVE_DT_OPEN07, '--background-reward', '0', '--miss-cost', '50', '--gamma', '0.99',
+    '--updates', '50000', '--eval-every', '2500'])
+# The same model with opening threshold 0 instead of 0.7 (prediction only; training is unchanged).
+LIVE_EXPERIMENTS['rl_dt_turns_live_combo_posreward_open0_u50k'] = ('dt', [
+    *[('0' if previous == '--bout-open-margin' else flag)
+      for previous, flag in zip([None, *LIVE_EXPERIMENTS['rl_dt_turns_live_combo_posreward_u50k'][1]],
+                                LIVE_EXPERIMENTS['rl_dt_turns_live_combo_posreward_u50k'][1])]])
+# Missed-bout recovery (2026-12-02): the positive-label reward model (background_reward 0, miss_cost 50, gamma
+# 0.99) with opening threshold 0, plus training to open a bout late after missing its start: 4 of the 16 trajectory
+# variants are recovery variants (noisy history, expert targets at return 0) whose history leaves out each
+# annotated bout with probability 0.5; 'openw3' also weights circling targets after a background step 3x.
+_POSREWARD = ['--background-reward', '0', '--miss-cost', '50', '--gamma', '0.99']
+_RECOVERY = ['--recovery-variants', '4', '--recovery-miss-prob', '0.5']
+RECOVERY_MODELS = ['rl_dt_turns_live_combo_recover_u50k', 'rl_dt_turns_live_combo_recover_openw3_u50k']
+for _name, _extra in zip(RECOVERY_MODELS, ([], ['--open-loss-weight', '3'])):
+    LIVE_EXPERIMENTS[_name] = ('dt', [*_LIVE_AUGMENT, *_COMBO_AUGMENT, *_LIVE_DT, *_POSREWARD, *_RECOVERY, *_extra,
+                                      '--updates', '50000', '--eval-every', '2500'])
 STEP_ENV = {name: {'CIRCLING_RL_STEP': '5'} for name in ('rl_dt_turns_live_swap_es_step5', 'rl_dt_turns_live_swap_step5')}
 for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
     _module = 'models.rl_fqi' if _algorithm == 'fqi' else 'models.rl_deep'
@@ -232,6 +270,16 @@ for _name, (_algorithm, _flags) in LIVE_EXPERIMENTS.items():
         # Environment for both commands (run_fold): CIRCLING_RL_STEP sets the step length in frames.
         **({'env': STEP_ENV[_name]} if _name in STEP_ENV else {}),
     }
+# The selected live DT (recovery training + opening weight 3) with the annotation protocol's minimum bout length:
+# spans shorter than 3 s are dropped from its predictions (models/rl_deep/min_length.py). No training of its own;
+# live, a span is reported once it has lasted 3 s, which adds up to 3 s to the model's 4 s look-ahead.
+MODELS['rl_dt_turns_live_combo_recover_openw3_min3s_u50k'] = {
+    'prepare': [],
+    'train': None,
+    'uses': 'rl_dt_turns_live_combo_recover_openw3_u50k',
+    'annotated_negatives': True,
+    'predict': [['-m', 'models.rl_deep.min_length', 'rl_dt_turns_live_combo_recover_openw3_u50k',
+                 '--output-name', 'rl_dt_turns_live_combo_recover_openw3_min3s_u50k', '--seconds', '3']]}
 
 
 def annotated_videos():
