@@ -44,11 +44,13 @@ settings, permutation importance and logistic coefficients are in
 
 ## What is fitted inside a fold
 
-Imputer, scaler, model weights, and the threshold / minimum-span-length
-postprocessing. Postprocessing is chosen on blocked out-of-fold scores inside the
-training video (4 contiguous blocks with a 300-frame buffer), maximizing event
-F1@50. The rule variant grid-searches `w4s_close_frac` and `w4s_orbit_turns_abs`
-cutoffs on the training video only. Frames without a valid pair are scored as not
+Imputer, scaler, model weights, and the postprocessing: threshold, the 30-frame
+majority vote and a minimum span length. `--postprocess full` also searches centered
+score smoothing (0, 1 or 2 s, before the threshold) and gap merging (0 to 3 s, before
+the minimum length). Postprocessing is chosen on blocked out-of-fold scores inside the
+training video (4 contiguous blocks with a 300-frame buffer), maximizing event F1@50.
+The rule variant grid-searches `w4s_close_frac` and `w4s_orbit_turns_abs` cutoffs and
+the minimum length (plus gap merging with `--postprocess full`) on the training video only. Frames without a valid pair are scored as not
 circling. A valid pair is one the rule-based cleaning keeps.
 
 XGBoost variants give reviewed hard-negative frames a training weight of 2.
@@ -85,5 +87,5 @@ Groups: `distance_proximity`, `orientation_facing`, `speed_closing`,
 - The shipped detectors in `models/` are unchanged and are not run under LOVO. Their
   feature sets are evaluated here with this folder's learners instead. Their published
   scores are in-sample, so they are not comparable with the held-out numbers.
-- `rule_shared` has no hysteresis or gap merging, so it scores below the shipped rule-based
-  detector; that is a postprocessing gap, not a feature gap.
+- `rule_shared` has no hysteresis, so it scores below the shipped rule-based detector. Adding
+  gap merging did not close that gap on 0028/0031 (F1@50 0.669 to 0.671).
