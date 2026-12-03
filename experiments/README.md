@@ -65,6 +65,9 @@ Learners: `logreg_*`, `hgb_*` (scikit-learn gradient boosting, no extra install)
 two-threshold rule). For each learner:
 
 - `all`, `all_agg` (adds all-pair aggregates), `v1_features` (first-half features only)
+- `all_tl`, `all_agg_tl`: add the closest-pair timeline windows (`tl_w2s_*`, `tl_w4s_*`, `tl_w8s_*`),
+  computed in `dataset.py` over whichever valid pair is closest in each frame, so they do not
+  restart when a track ID breaks; `tl_swap` uses them instead of the per-episode windows
 - `no_<group>`: drop one feature group; `logreg_only_<group>`: train on one group
 - `their_lr102`, `their_win155`, `their_both`: the feature sets used by the shipped
   logistic regression and XGBoost models, recomputed on the same rows
@@ -77,7 +80,7 @@ Groups: `distance_proximity`, `orientation_facing`, `speed_closing`,
 
 - Labels came from a rule-based proposal that was then hand-verified, so distance and
   orbit features may be favored. Treat feature rankings as evidence, not proof.
-- Two videos mean two folds, 139 events and no confidence intervals; differences under
+- With only 0028/0031 there are two folds, 147 events and no confidence intervals; differences under
   about 0.04 F1 are noise. More videos should become extra folds.
 - The shipped detectors in `models/` are unchanged and are not run under LOVO. Their
   feature sets are evaluated here with this folder's learners instead. Their published
