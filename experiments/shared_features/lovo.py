@@ -3,8 +3,8 @@
 One fold per video: hold it out and fit on the remaining videos (with the current
 two videos, fit 0031 -> test 0028 and fit 0028 -> test 0031). Everything that is
 fitted lives inside a fold and sees only the training videos: imputer, scaler,
-model weights, and the threshold / minimum-length postprocessing (chosen from
-blocked out-of-fold scores inside each training video). Only the combined
+model weights, and the postprocessing (score smoothing, threshold, gap merging and
+minimum length, chosen from blocked out-of-fold scores inside each training video). Only the combined
 held-out predictions of all folds are scored.
 
     uv run python -m experiments.shared_features.lovo --variants all
@@ -33,16 +33,22 @@ from models.common.annotated_negatives import (DEFAULT_ANNOTATED_NEGATIVES, anno
 
 from .common import (
     EXPERIMENT_DIR, MODEL_FRAMES, PREDICTION_ROOT, SEED, VIDEO_FRAMES, VIDEOS,
-    evaluate_video, read_spans, scores_to_spans, summarize,
+    evaluate_video, merge_gaps, read_spans, scores_to_spans, smooth_scores, spans_from_positive, summarize,
 )
 from .baselines import BASELINE_FRAMES, WIN_COLUMNS
-from .dataset import AGGREGATE_COLUMNS
+from .dataset import AGGREGATE_COLUMNS, TIMELINE_COLUMNS
 
 LOVO_DIR = EXPERIMENT_DIR / "lovo"
 INNER_FOLDS = 4
 INNER_BUFFER_FRAMES = 300  # unused frames between inner train and inner validation blocks
 THRESHOLDS = np.round(np.arange(0.05, 0.96, 0.05), 2)
 MIN_LENGTHS = (0, 90, 150, 300)
+# Gap merging and score smoothing join pieces of one event. Off by default (the original threshold +
+# minimum-length search); `--postprocess full` searches these grids too.
+FULL_MERGE_GAPS = (0, 30, 60, 90)  # frames: 0, 1, 2 and 3 s
+FULL_SMOOTH_SECONDS = (0.0, 1.0, 2.0)
+MERGE_GAPS = (0,)
+SMOOTH_SECONDS = (0.0,)
 RULE_GRID = {"w4s_close_frac": (0.5, 0.6, 0.7, 0.8, 0.9), "w4s_orbit_turns_abs": (0.25, 0.5, 0.75, 1.0, 1.5)}
 
 
@@ -74,6 +80,16 @@ def build_variants() -> dict[str, Variant]:
         variants[f"{model}_all_agg"] = Variant(
             f"{model}_all_agg", model, everything + tuple(AGGREGATE_COLUMNS), "closest pair + all-pair aggregates"
         )
+        timeline = tuple(TIMELINE_COLUMNS)
+        variants[f"{model}_all_tl"] = Variant(
+            f"{model}_all_tl", model, everything + timeline, "closest pair + closest-pair timeline windows")
+        variants[f"{model}_all_agg_tl"] = Variant(
+            f"{model}_all_agg_tl", model, everything + tuple(AGGREGATE_COLUMNS) + timeline,
+            "closest pair + all-pair aggregates + timeline windows")
+        variants[f"{model}_tl_swap"] = Variant(
+            f"{model}_tl_swap", model,
+            _group_features(*(g for g in groups if g != "temporal_consistency")) + timeline,
+            "timeline windows instead of the per-episode windows")
         variants[f"{model}_v1_features"] = Variant(
             f"{model}_v1_features", model,
             _group_features("distance_proximity", "orientation_facing", "speed_closing"),
@@ -151,23 +167,39 @@ def full_scores_by_video(table: pd.DataFrame, scores: np.ndarray) -> dict[str, n
     }
 
 
-def pooled_objective(full_by_video: dict[str, np.ndarray], spans, threshold: float, min_length: int):
+def pooled_objective(full_by_video: dict[str, np.ndarray], spans, threshold: float, min_length: int,
+                     merge_gap: int = 0, smooth: float = 0.0):
     """Objective pooled over the training videos, as `summarize` pools the held-out ones."""
     per_video = [
-        evaluate_spans(video, spans, scores_to_spans(full, threshold, min_length))
+        evaluate_spans(video, spans, scores_to_spans(full, threshold, min_length, merge_gap=merge_gap, smooth=smooth))
         for video, full in full_by_video.items()
     ]
     return objective(summarize(per_video))
 
 
 def choose_postprocess(table: pd.DataFrame, scores: np.ndarray, spans):
-    """Pick (threshold, min_length) on the training videos only."""
+    """Pick smoothing, threshold, gap merging and minimum length on the training videos only.
+
+    Returns ({threshold, min_length, merge_gap, smooth}, objective). Ties keep the earlier,
+    simpler setting (no smoothing, no merging, lowest threshold, shortest minimum).
+    """
     full = full_scores_by_video(table, scores)
-    best, best_key = (0.5, 0), (-1.0, -1.0)
-    for threshold, min_length in itertools.product(THRESHOLDS, MIN_LENGTHS):
-        key = pooled_objective(full, spans, float(threshold), min_length)
-        if key > best_key:
-            best, best_key = (float(threshold), int(min_length)), key
+    best = {"threshold": 0.5, "min_length": 0, "merge_gap": 0, "smooth": 0.0}
+    best_key = (-1.0, -1.0)
+    for smooth in SMOOTH_SECONDS:
+        smoothed = {video: smooth_scores(values, smooth) for video, values in full.items()}
+        for threshold in THRESHOLDS:
+            voted = {video: spans_from_positive(values >= threshold) for video, values in smoothed.items()}
+            for merge_gap in MERGE_GAPS:
+                merged = {video: merge_gaps(pieces, merge_gap) for video, pieces in voted.items()}
+                for min_length in MIN_LENGTHS:
+                    per_video = [evaluate_spans(video, spans, [(a, b) for a, b in pieces if b - a + 1 >= min_length])
+                                 for video, pieces in merged.items()]
+                    key = objective(summarize(per_video))
+                    if key > best_key:
+                        best_key = key
+                        best = {"threshold": float(threshold), "min_length": int(min_length),
+                                "merge_gap": int(merge_gap), "smooth": float(smooth)}
     return best, best_key
 
 
@@ -200,11 +232,12 @@ def fit_rule(train: pd.DataFrame, spans):
     best, best_key = None, (-1.0, -1.0)
     for close_min, turns_min in itertools.product(*RULE_GRID.values()):
         full = full_scores_by_video(train, rule_scores(train, close_min, turns_min))
-        for min_length in MIN_LENGTHS:
-            key = pooled_objective(full, spans, 0.5, min_length)
+        for merge_gap, min_length in itertools.product(MERGE_GAPS, MIN_LENGTHS):
+            key = pooled_objective(full, spans, 0.5, min_length, merge_gap)
             if key > best_key:
-                best, best_key = (close_min, turns_min, min_length), key
-    return {"close_min": best[0], "turns_min": best[1], "min_length": best[2], "train_objective": best_key}
+                best, best_key = (close_min, turns_min, min_length, merge_gap), key
+    return {"close_min": best[0], "turns_min": best[1], "min_length": best[2], "merge_gap": best[3],
+            "train_objective": best_key}
 
 
 def run_fold(variant: Variant, frames: pd.DataFrame, train_videos: list[str], test_video: str, spans,
@@ -216,8 +249,8 @@ def run_fold(variant: Variant, frames: pd.DataFrame, train_videos: list[str], te
         params = fit_rule(train, spans)
         info.update(params)
         test_scores = rule_scores(test, params["close_min"], params["turns_min"])
-        threshold, min_length = 0.5, params["min_length"]
-        return test, test_scores, threshold, min_length, info, None
+        post = {"threshold": 0.5, "min_length": params["min_length"], "merge_gap": params["merge_gap"], "smooth": 0.0}
+        return test, test_scores, post, info, None
 
     columns = list(variant.features)
     x_train, y_train = train[columns].to_numpy(dtype=np.float32), train["label"].to_numpy()
@@ -241,14 +274,14 @@ def run_fold(variant: Variant, frames: pd.DataFrame, train_videos: list[str], te
         inner.fit(x_train[inner_train], y_train[inner_train], **inner_options)
         oof[inner_valid] = inner.predict_proba(x_train[inner_valid])[:, 1]
     known = np.isfinite(oof)
-    (threshold, min_length), key = choose_postprocess(train.loc[known], oof[known], spans)
-    info.update({"threshold": threshold, "min_length": min_length, "inner_objective": key})
+    post, key = choose_postprocess(train.loc[known], oof[known], spans)
+    info.update({**post, "inner_objective": key})
 
     model = make_model(variant.model, quick)
     model.fit(x_train, y_train, **fit_options)
     x_test = test[columns].to_numpy(dtype=np.float32)
     test_scores = model.predict_proba(x_test)[:, 1].astype(np.float32)
-    return test, test_scores, threshold, min_length, info, model
+    return test, test_scores, post, info, model
 
 
 def feature_importance(model, variant: Variant, test: pd.DataFrame, repeats: int = 2):
@@ -278,10 +311,10 @@ def run_variant(variant: Variant, frames: pd.DataFrame, spans, quick: bool, impo
     prediction_dir = PREDICTION_ROOT / f"lovo_{variant.name}"
     prediction_dir.mkdir(parents=True, exist_ok=True)
     for train_videos, test_video in folds(holdout=holdout):
-        test, scores, threshold, min_length, info, model = run_fold(
+        test, scores, post, info, model = run_fold(
             variant, frames, train_videos, test_video, spans, quick, annotated_negatives)
         full = full_length_scores(test["FrameNum"].to_numpy(), scores, VIDEO_FRAMES[test_video])
-        predicted = scores_to_spans(full, threshold, min_length)
+        predicted = scores_to_spans(full, **post)
         span_rows = [(test_video, s, e, float(np.mean(full[s:e + 1]))) for s, e in predicted]
         pd.DataFrame(span_rows, columns=["VideoID", "StartFrame", "EndFrame", "Score"]).to_csv(
             prediction_dir / f"{test_video}.csv", index=False
@@ -355,8 +388,13 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=LOVO_DIR)
     parser.add_argument("--holdout", default=None,
                         help="video kept out of every fold and tested last on a model of all other videos")
+    parser.add_argument("--postprocess", choices=("basic", "full"), default="basic",
+                        help="basic: threshold + minimum length; full: also score smoothing and gap merging")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    if args.postprocess == "full":
+        global MERGE_GAPS, SMOOTH_SECONDS
+        MERGE_GAPS, SMOOTH_SECONDS = FULL_MERGE_GAPS, FULL_SMOOTH_SECONDS
     variants = build_variants()
     if args.list:
         print("\n".join(f"{v.name:42s} {v.model:7s} {len(v.features):3d} features  {v.description}" for v in variants.values()))
@@ -368,6 +406,11 @@ def main() -> None:
     if unknown:
         raise SystemExit(f"Unknown variants: {unknown}")
     frames = pd.read_parquet(args.frames)
+    missing = sorted({c for n in names for c in variants[n].features if c not in frames.columns}
+                     - set(WIN_COLUMNS) - set(lr_columns()))
+    if missing:
+        raise SystemExit(f"{args.frames} lacks {len(missing)} feature columns (e.g. {missing[:3]}); "
+                         "rebuild it with `python -m experiments.shared_features.dataset`")
     if BASELINE_FRAMES.exists():
         frames = frames.merge(pd.read_parquet(BASELINE_FRAMES), on=["VideoID", "FrameNum"], how="left", validate="1:1")
     spans = read_spans()
