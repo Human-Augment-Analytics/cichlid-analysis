@@ -36,7 +36,7 @@ from .common import (
     evaluate_video, read_spans, scores_to_spans, summarize,
 )
 from .baselines import BASELINE_FRAMES, WIN_COLUMNS
-from .dataset import AGGREGATE_COLUMNS
+from .dataset import AGGREGATE_COLUMNS, TIMELINE_COLUMNS
 
 LOVO_DIR = EXPERIMENT_DIR / "lovo"
 INNER_FOLDS = 4
@@ -74,6 +74,16 @@ def build_variants() -> dict[str, Variant]:
         variants[f"{model}_all_agg"] = Variant(
             f"{model}_all_agg", model, everything + tuple(AGGREGATE_COLUMNS), "closest pair + all-pair aggregates"
         )
+        timeline = tuple(TIMELINE_COLUMNS)
+        variants[f"{model}_all_tl"] = Variant(
+            f"{model}_all_tl", model, everything + timeline, "closest pair + closest-pair timeline windows")
+        variants[f"{model}_all_agg_tl"] = Variant(
+            f"{model}_all_agg_tl", model, everything + tuple(AGGREGATE_COLUMNS) + timeline,
+            "closest pair + all-pair aggregates + timeline windows")
+        variants[f"{model}_tl_swap"] = Variant(
+            f"{model}_tl_swap", model,
+            _group_features(*(g for g in groups if g != "temporal_consistency")) + timeline,
+            "timeline windows instead of the per-episode windows")
         variants[f"{model}_v1_features"] = Variant(
             f"{model}_v1_features", model,
             _group_features("distance_proximity", "orientation_facing", "speed_closing"),
@@ -368,6 +378,11 @@ def main() -> None:
     if unknown:
         raise SystemExit(f"Unknown variants: {unknown}")
     frames = pd.read_parquet(args.frames)
+    missing = sorted({c for n in names for c in variants[n].features if c not in frames.columns}
+                     - set(WIN_COLUMNS) - set(lr_columns()))
+    if missing:
+        raise SystemExit(f"{args.frames} lacks {len(missing)} feature columns (e.g. {missing[:3]}); "
+                         "rebuild it with `python -m experiments.shared_features.dataset`")
     if BASELINE_FRAMES.exists():
         frames = frames.merge(pd.read_parquet(BASELINE_FRAMES), on=["VideoID", "FrameNum"], how="left", validate="1:1")
     spans = read_spans()
