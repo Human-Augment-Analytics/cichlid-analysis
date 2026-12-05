@@ -17,8 +17,8 @@ Outputs (under <out_dir>/<video_stem>/):
   direction_on_predicted.csv  # per-matched-pred direction accuracy
   metrics_summary.json        # mAP, F1@k, edit score, direction accuracy
 
-Usage:
-  python pipeline.py --video <path.mp4> --annotations <path.csv> \
+Usage (from the repository root):
+  python models/optical-flow/pipeline.py --video <path.mp4> --annotations <path.csv> \
       --out <dir> [--mode gt_span|predicted_span|both] \
       [--start-frame N --end-frame M] [--skip-flow]
 """
@@ -34,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import flow, detect, evaluate as evl  # noqa: E402
 
+import cv2
 import numpy as np
 import pandas as pd
 
@@ -44,7 +45,7 @@ import pandas as pd
 # calibrate it to a new video.
 # -----------------------------------------------------------------------------
 FPS_DEFAULT = 30
-FLOW_CFG = dict(downsample=2.0, crop_frac=0.1, mag_thr=0.5, blur_ksize=3)
+FLOW_CFG = dict(downsample=3.0, crop_frac=0.1, mag_thr=0.5, blur_ksize=3)
 # Cheaper variant for full-video sweeps -- used when --frame-stride > 1 or
 # --motion-gate > 0 is passed on the CLI.
 DETECTOR_CFG = dict(
@@ -53,8 +54,8 @@ DETECTOR_CFG = dict(
     min_score=0.75,
     activity_area_range=(200, 500),
 )
-TIOUS = [0.1, 0.3, 0.5, 0.7, 0.9]
-F1_TIOUS = [0.1, 0.5, 0.9]
+TIOUS = [0.1, 0.3, 0.5, 0.7]
+F1_TIOUS = [0.1, 0.25, 0.5]
 
 
 # -----------------------------------------------------------------------------
@@ -84,22 +85,23 @@ def load_annotations(csv_path: Path, start_frame: int, end_frame: int) -> list[d
 
 def ensure_flow(video_path: Path, flow_parquet: Path,
                 start_frame: int, end_frame: int,
-                fps: float,
                 frame_stride: int = 1,
                 motion_gate: float = 0.0,
+                roi_mode: str = 'bbox',
                 skip_flow: bool = False) -> pd.DataFrame:
     """Compute per-frame flow features if the parquet is missing (or forced)."""
     if flow_parquet.exists() and skip_flow:
         print(f'[flow] using cached {flow_parquet}')
         return pd.read_parquet(flow_parquet)
-    print(f'[flow] computing frames [{start_frame}, {end_frame}) stride={frame_stride} '
-          f'motion_gate={motion_gate} -> {flow_parquet}')
+    print(f'[flow] computing frames [{start_frame}, {end_frame}) roi={roi_mode} '
+          f'stride={frame_stride} motion_gate={motion_gate} -> {flow_parquet}')
     t0 = time.time()
     df = flow.process_clip(video_path, flow_parquet,
                             start_frame=start_frame, end_frame=end_frame,
                             frame_stride=frame_stride,
                             motion_gate_thr=motion_gate,
-                            progress_every=max(3000 // max(1, frame_stride), 1000),
+                            roi_mode=roi_mode,
+                            progress_every=3000,
                             **FLOW_CFG)
     dt = time.time() - t0
     print(f'[flow] done. rows={len(df)}  {dt/60:.1f} min')
@@ -142,9 +144,7 @@ def run_predicted_span_mode(df_flow: pd.DataFrame, gts: list[dict],
                              fps: float, out_dir: Path) -> dict:
     """Full detector + event-level evaluation of spans and direction."""
     ev_list = detect.detect_events(df_flow, fps=fps, **DETECTOR_CFG)
-    preds = [{'start_frame': e.start_frame, 'end_frame': e.end_frame,
-              'direction':   e.direction,   'score':     e.score}
-             for e in ev_list]
+    preds = [e.to_dict() for e in ev_list]
     pd.DataFrame(preds).to_csv(out_dir / 'predictions.csv', index=False)
 
     # ---- Span detection metrics ----
@@ -195,6 +195,8 @@ def main():
     ap.add_argument('--motion-gate', type=float, default=0.0,
                     help='Skip Farneback on frame pairs whose mean abs grayscale '
                          'difference is below this threshold. Reasonable: 1-5.')
+    ap.add_argument('--roi-mode', choices=('bbox', 'full'), default='bbox',
+                    help='ROI mode for Farneback: MOG2 padded bbox or full cropped frame.')
     ap.add_argument('--skip-flow',   action='store_true',
                     help='Reuse flow parquet if it already exists.')
     args = ap.parse_args()
@@ -205,7 +207,6 @@ def main():
 
     end_frame = args.end_frame
     if end_frame is None:
-        import cv2
         cap = cv2.VideoCapture(str(args.video))
         end_frame = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         cap.release()
@@ -217,10 +218,11 @@ def main():
     pd.DataFrame(gts).to_csv(out_dir / 'gt.csv', index=False)
 
     df_flow = ensure_flow(args.video, out_dir / 'flow.parquet',
-                           args.start_frame, end_frame, args.fps,
-                           frame_stride=args.frame_stride,
-                           motion_gate=args.motion_gate,
-                           skip_flow=args.skip_flow)
+                          args.start_frame, end_frame,
+                          frame_stride=args.frame_stride,
+                          motion_gate=args.motion_gate,
+                          roi_mode=args.roi_mode,
+                          skip_flow=args.skip_flow)
     effective_fps = args.fps / max(1, args.frame_stride)
 
     summary = dict(video=args.video.name,
@@ -243,8 +245,8 @@ def main():
                                                              effective_fps, out_dir)
         ps = summary['predicted_span']
         print(f"[predicted_span]  n_preds={ps['n_preds']}  mAP={ps['mAP']:.3f}  "
-              f"F1@10={ps['F1@10']:.3f}  F1@50={ps['F1@50']:.3f}  "
-              f"F1@90={ps['F1@90']:.3f}  "
+              f"F1@10={ps['F1@10']:.3f}  F1@25={ps['F1@25']:.3f}  "
+              f"F1@50={ps['F1@50']:.3f}  "
               f"edit={ps['edit_score']:.3f}  "
               f"dir_matched={ps['direction_on_matched_acc']:.3f}")
 

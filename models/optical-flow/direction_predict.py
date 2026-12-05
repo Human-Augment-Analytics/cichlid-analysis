@@ -27,14 +27,14 @@ no pre-existing flow parquet required.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 import cv2
 import numpy as np
 import pandas as pd
 
-from flow import center_crop, farneback_flow, frame_scores
 from detect import direction_on_span
+from evaluate import temporal_iou
+from flow import center_crop, farneback_flow, frame_scores
 
 
 # -----------------------------------------------------------------------------
@@ -57,7 +57,7 @@ _DEFAULTS = dict(
 def predict_direction(video_path: str | Path,
                       start_frame: int,
                       end_frame: int,
-                      **cfg) -> Optional[str]:
+                      **cfg) -> str | None:
     """Predict rotation direction for one span in the source video.
 
     Returns 'CW', 'CCW', or None if the span is too quiet / too short to judge.
@@ -181,15 +181,9 @@ def score_video_gt_events(video_path: str | Path,
         'gt_direction':  gt['Rotation direction'] if 'Rotation direction' in gt.columns else None,
         'pred_direction': gt['pred_direction'],
     })
-    out['correct'] = (out['pred_direction'] == out['gt_direction'])
+    out['correct'] = (out['pred_direction'] == out['gt_direction']).astype('boolean')
     out.loc[out['pred_direction'].isna(), 'correct'] = pd.NA
     return out
-
-
-def _iou(a_s: float, a_e: float, b_s: float, b_e: float) -> float:
-    inter = max(0.0, min(a_e, b_e) - max(a_s, b_s))
-    union = max(a_e, b_e) - min(a_s, b_s)
-    return inter / union if union > 0 else 0.0
 
 
 def match_to_gt_spans(spans_df: pd.DataFrame,
@@ -221,7 +215,7 @@ def match_to_gt_spans(spans_df: pd.DataFrame,
             continue
         best_iou, best_g = 0.0, None
         for g in gt_list:
-            iou = _iou(sf, ef, g[gt_sf], g[gt_ef])
+            iou = temporal_iou(sf, ef, g[gt_sf], g[gt_ef])
             if iou > best_iou:
                 best_iou, best_g = iou, g
         if best_g is not None and best_iou >= min_iou:

@@ -1,12 +1,13 @@
-"""Aggregate per-video + overall MAE / RMSE / direction stats for pose
-num_turns outputs.
+"""Aggregate per-video, turn-stratified (<3, 3-6, >6), and overall MAE / RMSE /
+direction stats from the consolidated Method B predictions CSV.
 
-Usage
------
-    python models/optical-flow/pose_aggregate_stats.py <path_to_pose_outputs>
+Usage (from the repository root)
+--------------------------------
+    python models/optical-flow/pose_aggregate_stats.py \
+        [outputs/optical-flow/num-turns/all_videos_num_turns.csv]
 
-where <path_to_pose_outputs> is the directory containing one
-`vid<id>_events.csv` per video (written by `pose_num_turns.py --out`).
+Reads the consolidated predictions CSV and writes `summary.txt` in the same
+directory.
 """
 from __future__ import annotations
 
@@ -16,105 +17,102 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+DEFAULT_PRED_CSV = Path('outputs/optical-flow/num-turns/all_videos_num_turns.csv')
+
+
+def _bucket_stats(df: pd.DataFrame) -> dict:
+    gt = df['gt_turns'].astype(float)
+    pred = df['predicted_turns'].astype(float)
+    err = pred - gt
+    return dict(
+        n=int(len(df)),
+        exact_pct=float(100 * (pred == gt).mean()),
+        w05_pct=float(100 * (np.abs(err) <= 0.5).mean()),
+        w1_pct=float(100 * (np.abs(err) <= 1.0).mean()),
+        w2_pct=float(100 * (np.abs(err) <= 2.0).mean()),
+        mae=float(np.mean(np.abs(err))),
+        rmse=float(np.sqrt(np.mean(err ** 2))),
+    )
+
+
+def _mae_or_nan(df: pd.DataFrame) -> float:
+    if df.empty:
+        return float('nan')
+    return float(np.mean(np.abs(
+        df['predicted_turns'].astype(float) - df['gt_turns'].astype(float)
+    )))
+
 
 def main():
-    if len(sys.argv) < 2:
+    if len(sys.argv) >= 2 and sys.argv[1] in ('-h', '--help'):
         print(__doc__)
+        sys.exit(0)
+
+    arg_path = Path(sys.argv[1]) if len(sys.argv) >= 2 else DEFAULT_PRED_CSV
+    pred_csv = arg_path / 'all_videos_num_turns.csv' if arg_path.is_dir() else arg_path
+    if not pred_csv.exists():
+        print(f'error: predictions CSV does not exist: {pred_csv}')
         sys.exit(2)
-    root = Path(sys.argv[1])
-    if not root.exists():
-        print(f'error: directory does not exist: {root}')
-        sys.exit(2)
-    vids = ['vid0002', 'vid0007-day5', 'vid0007-day6', 'vid013',
-            'vid0018', 'vid0028', 'vid0031', 'vid0037']
+
+    df = pd.read_csv(pred_csv)
+    scored = df.dropna(subset=['predicted_turns', 'gt_turns']).copy()
+    scored['gt_turns'] = scored['gt_turns'].astype(float)
+
     summary_lines = []
+
     def _emit(line=''):
         print(line)
         summary_lines.append(line)
 
-    rows_per_video = []
-    all_rows = []
-
-    header = f'{"video":<16}{"n":>5}{"dir%":>7}{"exact%":>8}{"<=0.5%":>8}{"<=1%":>7}{"<=2%":>7}{"MAE_q":>8}{"RMSE_q":>8}{"MAE_raw":>9}{"RMSE_raw":>10}'
+    header = (f'{"video":<16}{"n":>5}{"exact%":>8}{"<=0.5%":>8}'
+              f'{"<=1%":>7}{"<=2%":>7}{"MAE":>8}{"MAE<3":>8}{"MAE3-6":>8}'
+              f'{"MAE>6":>8}{"RMSE":>8}')
     _emit(header)
     _emit('-' * len(header))
 
-    for v in vids:
-        p = root / f'{v}_events.csv'
-        if not p.exists():
-            _emit(f'{v} MISSING')
-            continue
-        df = pd.read_csv(p)
-        df['video'] = v
-        scored = df.dropna(subset=['pred_turns_quantized'])
-        if scored.empty:
-            continue
-        gt = scored.gt_turns
-        q = scored.pred_turns_quantized.abs()
-        raw = scored.pred_turns_raw.abs()
-        dir_pct   = 100 * (scored.pred_direction == scored.gt_direction).mean()
-        exact_pct = 100 * (q == gt).mean()
-        w05_pct   = 100 * (np.abs(q - gt) <= 0.5).mean()
-        w1_pct    = 100 * (np.abs(q - gt) <= 1).mean()
-        w2_pct    = 100 * (np.abs(q - gt) <= 2).mean()
-        mae_q     = np.mean(np.abs(q - gt))
-        rmse_q    = np.sqrt(np.mean((q - gt) ** 2))
-        mae_raw   = np.mean(np.abs(raw - gt))
-        rmse_raw  = np.sqrt(np.mean((raw - gt) ** 2))
-        rows_per_video.append(dict(
-            video=v, n=len(scored),
-            dir_pct=dir_pct, exact_pct=exact_pct,
-            w05_pct=w05_pct, w1_pct=w1_pct, w2_pct=w2_pct,
-            mae_q=mae_q, rmse_q=rmse_q,
-            mae_raw=mae_raw, rmse_raw=rmse_raw,
-        ))
-        all_rows.append(scored)
-        _emit(f'{v:<16}{len(scored):>5}'
-              f'{dir_pct:>6.1f}%{exact_pct:>7.1f}%{w05_pct:>7.1f}%'
-              f'{w1_pct:>6.1f}%{w2_pct:>6.1f}%'
-              f'{mae_q:>8.2f}{rmse_q:>8.2f}{mae_raw:>9.2f}{rmse_raw:>10.2f}')
+    fmt = lambda x: f'{x:>8.2f}' if not np.isnan(x) else f'{"n/a":>8}'
+    for vid_id, g in scored.groupby('video', sort=False):
+        st = _bucket_stats(g)
+        mae_lt3 = _mae_or_nan(g[g['gt_turns'] < 3])
+        mae_3to6 = _mae_or_nan(g[(g['gt_turns'] >= 3) & (g['gt_turns'] <= 6)])
+        mae_gt6 = _mae_or_nan(g[g['gt_turns'] > 6])
+        _emit(f'{vid_id:<16}{st["n"]:>5}'
+              f'{st["exact_pct"]:>7.1f}%{st["w05_pct"]:>7.1f}%'
+              f'{st["w1_pct"]:>6.1f}%{st["w2_pct"]:>6.1f}%'
+              f'{st["mae"]:>8.2f}{fmt(mae_lt3)}{fmt(mae_3to6)}{fmt(mae_gt6)}'
+              f'{st["rmse"]:>8.2f}')
 
     _emit('\n=== OVERALL (all 8 videos combined) ===')
-    ad = pd.concat(all_rows)
-    gt = ad.gt_turns
-    q = ad.pred_turns_quantized.abs()
-    raw = ad.pred_turns_raw.abs()
-    _emit(f'events scored:  {len(ad)}')
-    _emit(f'direction:      {(ad.pred_direction == ad.gt_direction).sum()}/{len(ad)} = '
-          f'{100*(ad.pred_direction == ad.gt_direction).mean():.1f}%')
-    _emit(f'exact match:    {100 * (q == gt).mean():.1f}%')
-    _emit(f'within 0.5:     {100 * (np.abs(q - gt) <= 0.5).mean():.1f}%')
-    _emit(f'within 1:       {100 * (np.abs(q - gt) <= 1).mean():.1f}%')
-    _emit(f'within 2:       {100 * (np.abs(q - gt) <= 2).mean():.1f}%')
-    _emit(f'MAE  quantized: {np.mean(np.abs(q - gt)):.3f} turns')
-    _emit(f'RMSE quantized: {np.sqrt(np.mean((q - gt) ** 2)):.3f} turns')
-    _emit(f'MAE  raw:       {np.mean(np.abs(raw - gt)):.3f} turns')
-    _emit(f'RMSE raw:       {np.sqrt(np.mean((raw - gt) ** 2)):.3f} turns')
+    overall = _bucket_stats(scored)
+    _emit(f'events scored:  {overall["n"]}')
+    _emit(f'exact match:    {overall["exact_pct"]:.1f}%')
+    _emit(f'within 0.5:     {overall["w05_pct"]:.1f}%')
+    _emit(f'within 1:       {overall["w1_pct"]:.1f}%')
+    _emit(f'within 2:       {overall["w2_pct"]:.1f}%')
+    _emit(f'MAE:            {overall["mae"]:.3f} turns')
+    _emit(f'RMSE:           {overall["rmse"]:.3f} turns')
 
-    err = q - gt
-    _emit(f'\nquantized error: mean={err.mean():+.3f}  median={err.median():+.2f}  '
-          f'min={err.min():+.1f}  max={err.max():+.1f}')
-    _emit('\nerror distribution:')
+    _emit('\n=== BY GT TURN COUNT (< 3, 3-6, > 6 turns) ===')
+    for label, sub in [('< 3 turns', scored[scored['gt_turns'] < 3]),
+                       ('3-6 turns', scored[(scored['gt_turns'] >= 3) & (scored['gt_turns'] <= 6)]),
+                       ('> 6 turns', scored[scored['gt_turns'] > 6])]:
+        bs = _bucket_stats(sub)
+        _emit(f'[{label:<9s}]  n={bs["n"]:>3d} ({100 * bs["n"] / overall["n"]:4.1f}%)  '
+              f'exact={bs["exact_pct"]:.1f}%  <=0.5={bs["w05_pct"]:.1f}%  '
+              f'<=1={bs["w1_pct"]:.1f}%  <=2={bs["w2_pct"]:.1f}%  '
+              f'MAE={bs["mae"]:.3f}  RMSE={bs["rmse"]:.3f}')
+
+    err = scored['predicted_turns'].astype(float) - scored['gt_turns']
+    _emit('\nerror distribution (predicted_turns - gt_turns):')
     for v in sorted(err.round(1).unique()):
         c = int((err.round(1) == v).sum())
         p = 100 * c / len(err)
         if c > 0:
             _emit(f'  err={v:+5.1f}: {c:>4d} ({p:5.1f}%)')
 
-    # ---- Dump to outputs ----
-    # per-video summary CSV
-    if rows_per_video:
-        pv = pd.DataFrame(rows_per_video)
-        pv.to_csv(root / 'summary_per_video.csv', index=False)
-        _emit(f'\nwrote {root / "summary_per_video.csv"}')
-    # concatenated events CSV (every event from every video, with video id)
-    if all_rows:
-        ad = pd.concat(all_rows, ignore_index=True)
-        ad.to_csv(root / 'all_events_combined.csv', index=False)
-        _emit(f'wrote {root / "all_events_combined.csv"}')
-    # human-readable summary txt
-    (root / 'summary.txt').write_text('\n'.join(summary_lines))
-    _emit(f'wrote {root / "summary.txt"}')
+    summary_path = pred_csv.parent / 'summary.txt'
+    summary_path.write_text('\n'.join(summary_lines) + '\n')
+    print(f'\nwrote {summary_path}')
 
 
 if __name__ == '__main__':

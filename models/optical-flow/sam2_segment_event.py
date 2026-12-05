@@ -1,26 +1,26 @@
 """SAM 2 video propagation across one GT event.
 
-Loads a clicks.json (from sam2_click_init.py), initialises SAM 2's video
-predictor with those point prompts on the event's first frame, propagates
-masks forward across the event span, and writes:
+Loads a clicks JSON (from `sam2_click_init.py` or `sam2_dino_init.py`),
+initialises SAM 2's video predictor with those point prompts on the event's
+first frame, propagates masks forward across the event span, and writes:
 
     out_dir/<video_stem>_<event_id>/
         overlay.mp4      # original frames + per-object mask + centroid
-        masks/           # per-frame PNG (compressed, obj_id in label value)
-        centroids.csv    # frame, obj_id, cx, cy, area
+        masks/           # per-frame PNG (label value = obj_id; only with --save-masks)
+        centroids.csv    # frame, obj_id, cx, cy, area, cx_full, cy_full, area_full
         summary.json     # init info + runtime + per-object counts
 
 Assumes SAM 2 and its checkpoint are already installed/downloaded.  Default
 checkpoint path: ~/sam2_checkpoints/sam2.1_hiera_base_plus.pt .
 
-Usage
------
-    python sam2_segment_event.py \
-        --video ../../ground_truth_annotations/data/0007_vid_day05.mp4 \
-        --annotations ../../ground_truth_annotations/finalized_annotations/circling_annotations_vid0007-day5.csv \
+Usage (from the repository root)
+--------------------------------
+    python models/optical-flow/sam2_segment_event.py \
+        --video ground_truth_annotations/data/0007_vid_day05.mp4 \
+        --annotations ground_truth_annotations/finalized_annotations/circling_annotations_vid0007-day5.csv \
         --event-id vid5-v07_d05_evt_0001 \
-        --clicks ../../../outputs/optical-flow/sam2/vid5-v07_d05_evt_0001_clicks.json \
-        --out ../../../outputs/optical-flow/sam2/
+        --clicks outputs/optical-flow/sam2/vid5-v07_d05_evt_0001_clicks.json \
+        --out outputs/optical-flow/sam2/
 """
 from __future__ import annotations
 
@@ -39,6 +39,14 @@ import torch
 FPS_DEFAULT = 29
 DEFAULT_CKPT = Path.home() / 'sam2_checkpoints' / 'sam2.1_hiera_base_plus.pt'
 DEFAULT_CFG  = 'configs/sam2.1/sam2.1_hiera_b+.yaml'
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _safe_path_str(p: Path) -> str:
+    try:
+        return p.resolve().relative_to(REPO).as_posix()
+    except ValueError:
+        return p.name
 
 
 # -----------------------------------------------------------------------------
@@ -73,7 +81,7 @@ def dump_event_frames_as_jpegs(video: Path, start: int, end: int,
     paths = []
     scale = 1.0
     try:
-        for i, f in enumerate(range(start, end)):
+        for i in range(end - start):
             ok, frame = cap.read()
             if not ok:
                 break
@@ -224,60 +232,53 @@ def main():
 
         # --- Build SAM 2 video predictor ---
         from sam2.build_sam import build_sam2_video_predictor
+        from sam2.utils import misc as sam2_misc
+
+        if args.async_loading:
+            class _OnDemandFrameLoader:
+                """Bounded-RAM frame loader: keeps only frame 0 and the latest frame."""
+                def __init__(self, img_paths, image_size, offload_video_to_cpu,
+                             img_mean, img_std, compute_device):
+                    self.img_paths = img_paths
+                    self.image_size = image_size
+                    self.offload_video_to_cpu = offload_video_to_cpu
+                    self.img_mean = img_mean
+                    self.img_std = img_std
+                    self.compute_device = compute_device
+                    self._last_idx = -1
+                    self._last_img = None
+                    img0, vh, vw = sam2_misc._load_img_as_tensor(img_paths[0], image_size)
+                    self.video_height = vh
+                    self.video_width = vw
+                    img0 -= img_mean
+                    img0 /= img_std
+                    if not offload_video_to_cpu:
+                        img0 = img0.to(compute_device, non_blocking=True)
+                    self._frame0 = img0
+
+                def __getitem__(self, index):
+                    if index == 0:
+                        return self._frame0
+                    if index == self._last_idx and self._last_img is not None:
+                        return self._last_img
+                    img, _, _ = sam2_misc._load_img_as_tensor(self.img_paths[index], self.image_size)
+                    img -= self.img_mean
+                    img /= self.img_std
+                    if not self.offload_video_to_cpu:
+                        img = img.to(self.compute_device, non_blocking=True)
+                    self._last_idx = index
+                    self._last_img = img
+                    return img
+
+                def __len__(self):
+                    return len(self.img_paths)
+
+            sam2_misc.AsyncVideoFrameLoader = _OnDemandFrameLoader
+
         print(f'[model] building SAM 2 video predictor on {args.device}')
         predictor = build_sam2_video_predictor(args.model_cfg, str(args.ckpt),
                                                device=args.device)
 
-        # --- Init state + add one object per click ---
-        with torch.inference_mode(), torch.autocast(args.device, dtype=torch.bfloat16):
-            if args.no_offload:
-                offload_video = False
-                offload_state = False
-            else:
-                offload_video = args.offload_video_to_cpu
-                offload_state = args.offload_state_to_cpu
-            if args.state_to_gpu:
-                offload_state = False
-            print(f'[init_state] offload_video={offload_video} '
-                  f'offload_state={offload_state}')
-            state = predictor.init_state(
-                video_path=str(tmp_dir),
-                offload_video_to_cpu=offload_video,
-                offload_state_to_cpu=offload_state,
-                async_loading_frames=args.async_loading,
-            )
-
-            # One SAM 2 object per click point (each click = one fish).
-            for i, (pt, lbl) in enumerate(zip(points, labels)):
-                obj_id = i + 1
-                predictor.add_new_points_or_box(
-                    inference_state=state,
-                    frame_idx=0,            # first frame of the event span
-                    obj_id=obj_id,
-                    points=pt[None, :],     # shape (1, 2)
-                    labels=np.array([lbl], dtype=np.int32),
-                )
-                print(f'[prompt] obj_id={obj_id} at pt={pt.tolist()} label={lbl}')
-
-            # --- Propagate ---
-            print('[propagate] running forward across event ...')
-            t0 = time.time()
-            # propagate_in_video yields (frame_idx, obj_ids, mask_logits)
-            per_frame = {}   # frame_idx -> {obj_id: bool_mask}
-            for frame_idx, obj_ids, mask_logits in predictor.propagate_in_video(state):
-                masks = {}
-                for i_o, obj_id in enumerate(obj_ids):
-                    m = (mask_logits[i_o] > 0.0).cpu().numpy()
-                    if m.ndim == 3:
-                        m = m[0]
-                    masks[int(obj_id)] = m.astype(bool)
-                per_frame[int(frame_idx)] = masks
-            dt = time.time() - t0
-            print(f'[propagate] {len(per_frame)} frames  ({dt:.1f}s = '
-                  f'{len(per_frame)/dt:.1f} fps)')
-
-        # --- Extract centroids, render overlay ---
-        # Read from the resized JPEGs so overlay/mask dimensions match.
         rows = []
         writer = None
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
@@ -285,37 +286,82 @@ def main():
         if args.save_masks:
             masks_dir.mkdir(exist_ok=True)
         inv_scale = 1.0 / scale if scale > 0 else 1.0
+        n_prop = 0
 
         try:
-            for i, f in enumerate(range(ev['start_frame'], ev['end_frame'])):
-                jpg_path = tmp_dir / f'{i:06d}.jpg'
-                if not jpg_path.exists():
-                    break
-                frame_bgr = cv2.imread(str(jpg_path))
-                masks = per_frame.get(i, {})
-                obj_centroids = {}
-                for obj_id, m in masks.items():
-                    cx, cy, area = centroid_of_mask(m)
-                    obj_centroids[obj_id] = (cx, cy)
-                    # cx_full / cy_full are in original video pixels.
-                    rows.append({'frame': f, 'obj_id': obj_id,
-                                 'cx': cx, 'cy': cy, 'area': area,
-                                 'cx_full': cx * inv_scale if cx >= 0 else -1,
-                                 'cy_full': cy * inv_scale if cy >= 0 else -1,
-                                 'area_full': int(area * inv_scale * inv_scale)})
-                info = (f'frame {f}  objs={len(masks)}  dir(GT)={ev["direction"]}')
-                vis = render_overlay(frame_bgr, masks, obj_centroids, info)
-                if writer is None:
-                    writer = cv2.VideoWriter(str(out_dir / 'overlay.mp4'),
-                                             fourcc, args.fps,
-                                             (vis.shape[1], vis.shape[0]))
-                writer.write(vis)
-                if args.save_masks:
-                    # Combine per-object masks into one label image.
-                    label_img = np.zeros(frame_bgr.shape[:2], dtype=np.uint8)
-                    for obj_id, m in masks.items():
-                        label_img[m] = obj_id
-                    cv2.imwrite(str(masks_dir / f'{f:06d}.png'), label_img)
+            # --- Init state + add one object per click ---
+            with torch.inference_mode(), torch.autocast(args.device, dtype=torch.bfloat16):
+                offload_video = False if args.no_offload else args.offload_video_to_cpu
+                offload_state = False if (args.no_offload or args.state_to_gpu) else args.offload_state_to_cpu
+                print(f'[init_state] offload_video={offload_video} '
+                      f'offload_state={offload_state}')
+                state = predictor.init_state(
+                    video_path=str(tmp_dir),
+                    offload_video_to_cpu=offload_video,
+                    offload_state_to_cpu=offload_state,
+                    async_loading_frames=args.async_loading,
+                )
+
+                # One SAM 2 object per click point (each click = one fish).
+                for i, (pt, lbl) in enumerate(zip(points, labels)):
+                    obj_id = i + 1
+                    predictor.add_new_points_or_box(
+                        inference_state=state,
+                        frame_idx=0,            # first frame of the event span
+                        obj_id=obj_id,
+                        points=pt[None, :],     # shape (1, 2)
+                        labels=np.array([lbl], dtype=np.int32),
+                    )
+                    print(f'[prompt] obj_id={obj_id} at pt={pt.tolist()} label={lbl}')
+
+                # --- Propagate & stream outputs ---
+                print('[propagate] running forward across event ...')
+                t0 = time.time()
+                for frame_idx, obj_ids, mask_logits in predictor.propagate_in_video(state):
+                    i = int(frame_idx)
+                    f = ev['start_frame'] + i
+                    masks = {}
+                    for i_o, obj_id in enumerate(obj_ids):
+                        m = (mask_logits[i_o] > 0.0).cpu().numpy()
+                        if m.ndim == 3:
+                            m = m[0]
+                        masks[int(obj_id)] = m.astype(bool)
+
+                    # Evict non-conditioning memory older than SAM 2's 16-frame window
+                    evict_idx = i - 24
+                    if evict_idx > 0:
+                        for obj_out in state['output_dict_per_obj'].values():
+                            obj_out['non_cond_frame_outputs'].pop(evict_idx, None)
+                        state['cached_features'].clear()
+
+                    jpg_path = tmp_dir / f'{i:06d}.jpg'
+                    if jpg_path.exists():
+                        frame_bgr = cv2.imread(str(jpg_path))
+                        obj_centroids = {}
+                        for obj_id, m in masks.items():
+                            cx, cy, area = centroid_of_mask(m)
+                            obj_centroids[obj_id] = (cx, cy)
+                            rows.append({'frame': f, 'obj_id': obj_id,
+                                         'cx': cx, 'cy': cy, 'area': area,
+                                         'cx_full': cx * inv_scale if cx >= 0 else -1,
+                                         'cy_full': cy * inv_scale if cy >= 0 else -1,
+                                         'area_full': int(area * inv_scale * inv_scale)})
+                        info = f'frame {f}  objs={len(masks)}  dir(GT)={ev["direction"]}'
+                        vis = render_overlay(frame_bgr, masks, obj_centroids, info)
+                        if writer is None:
+                            writer = cv2.VideoWriter(str(out_dir / 'overlay.mp4'),
+                                                     fourcc, args.fps,
+                                                     (vis.shape[1], vis.shape[0]))
+                        writer.write(vis)
+                        if args.save_masks:
+                            label_img = np.zeros(frame_bgr.shape[:2], dtype=np.uint8)
+                            for obj_id, m in masks.items():
+                                label_img[m] = obj_id
+                            cv2.imwrite(str(masks_dir / f'{f:06d}.png'), label_img)
+                    n_prop += 1
+                dt = time.time() - t0
+                print(f'[propagate] {n_prop} frames  ({dt:.1f}s = '
+                      f'{n_prop / max(dt, 1e-6):.1f} fps)')
         finally:
             if writer is not None:
                 writer.release()
@@ -323,12 +369,12 @@ def main():
         pd.DataFrame(rows).to_csv(out_dir / 'centroids.csv', index=False)
 
         summary = dict(
-            video=str(args.video),
+            video=_safe_path_str(args.video),
             event=ev,
             clicks=clicks,
-            n_frames=len(per_frame),
+            n_frames=n_prop,
             prop_time_s=dt,
-            prop_fps=len(per_frame) / dt,
+            prop_fps=n_prop / max(dt, 1e-6),
             obj_ids=sorted(set(r['obj_id'] for r in rows)),
         )
         (out_dir / 'summary.json').write_text(json.dumps(summary, indent=2,

@@ -232,5 +232,6 @@ feature_engineering/pair_motion/data/*.parquet
 feature_engineering/pair_motion/data/*.mp4
 feature_engineering/pair_motion/data/*.part
 outputs/mstcn_dlc2action/*
+outputs/optical-flow/features/*
 gpu_ins
 models/mstcn_dlc2action/README.md
