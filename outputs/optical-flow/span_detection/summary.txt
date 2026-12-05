@@ -1,0 +1,107 @@
+==========================================================================================================
+POSE-FREE OPTICAL-FLOW CIRCLING SPAN DETECTION -- CONSOLIDATED RESULTS (4 CAUSALLY CALIBRATED MODELS)
+==========================================================================================================
+
+Models retained (all causally calibrated per tank on fixed 300-frame = 10.0 s ticks):
+  1. lgbm_hmm          : Multi-Scale LightGBM (0.5-16 s + local <=4 s boosters) + 2-State Sticky HMM
+  2. bilstm_crf        : 2-Layer BiLSTM + Linear-Chain CRF (5 Hz, post-CRF 1x emission causal shift)
+  3. actionformer_fused: Official ActionFormer (LocPointTransformer) + 1D WBF + Quality Posterior Fusion
+  4. ensemble          : 3-Model Calibrated Ensemble (lgbm_hmm + bilstm_crf + actionformer_fused)
+
+1. 7-FOLD LEAVE-ONE-VIDEO-OUT (LOVO) SUMMARY ACROSS 7 DEV VIDEOS (70.0 h, 568 merged GT segments)
+model                   mAP  AP@10  AP@30  AP@50  AP@70  F1@10  F1@25  F1@50 Prec50  Rec50  FrmF1   Edit  Dir50
+------------------------------------------------------------------------------------------------------------
+lgbm_hmm              0.646  0.728  0.719  0.645  0.493  0.779  0.774  0.700  0.773  0.661  0.852   80.6  1.000
+bilstm_crf            0.630  0.726  0.703  0.632  0.458  0.764  0.756  0.680  0.752  0.636  0.850   85.4  1.000
+actionformer_fused    0.580  0.693  0.672  0.590  0.364  0.722  0.716  0.632  0.699  0.624  0.835   70.4  1.000
+ensemble              0.639  0.732  0.710  0.636  0.480  0.778  0.772  0.699  0.775  0.656  0.857   79.8  1.000
+
+2. FINAL HOLDOUT EVALUATION ON 0028_vid (10.0 h, 83 merged GT segments; trained on all 7 dev videos)
+model                 n_gt n_pred  TP@50    mAP  AP@10  AP@30  AP@50  AP@70  F1@10  F1@25  F1@50 Prec50  Rec50  FrmF1   Edit  Dir50
+--------------------------------------------------------------------------------------------------------------------------------
+lgbm_hmm                83     78     56  0.713  0.923  0.822  0.664  0.442  0.870  0.857  0.696  0.718  0.675  0.828   94.0  1.000
+bilstm_crf              83     81     63  0.792  0.934  0.886  0.748  0.602  0.890  0.878  0.768  0.778  0.759  0.867   97.6  1.000
+actionformer_fused      83     83     56  0.652  0.898  0.822  0.553  0.336  0.892  0.867  0.675  0.675  0.675  0.813  100.0  1.000
+ensemble                83     84     59  0.746  0.924  0.859  0.679  0.524  0.850  0.850  0.707  0.702  0.711  0.836   98.8  1.000
+
+3. PER-VIDEO 7-FOLD LOVO BREAKDOWNS
+
+--- lgbm_hmm ---
+video_id          n_gt n_pred  TP@50    mAP  AP@50  F1@10  F1@25  F1@50 Prec50  Rec50  FrmF1  Dir50
+0002_vid            53     48     33  0.639  0.632  0.772  0.772  0.653  0.688  0.623  0.874  1.000
+0007_vid_day05     101    115     84  0.841  0.837  0.824  0.815  0.778  0.730  0.832  0.904  1.000
+0007_vid_day06     134     96     88  0.623  0.645  0.800  0.791  0.765  0.917  0.657  0.838  1.000
+0013_vid            57     53     44  0.733  0.719  0.891  0.891  0.800  0.830  0.772  0.883  1.000
+0018_vid            48     53     35  0.731  0.728  0.733  0.733  0.693  0.660  0.729  0.913  1.000
+0031_vid            64     30     25  0.357  0.354  0.638  0.617  0.532  0.833  0.391  0.753  1.000
+0037_vid           111     92     69  0.601  0.600  0.798  0.798  0.680  0.750  0.622  0.797  1.000
+
+--- bilstm_crf ---
+video_id          n_gt n_pred  TP@50    mAP  AP@50  F1@10  F1@25  F1@50 Prec50  Rec50  FrmF1  Dir50
+0002_vid            53     53     31  0.674  0.682  0.698  0.698  0.585  0.585  0.585  0.896  1.000
+0007_vid_day05     101    101     80  0.810  0.812  0.851  0.851  0.792  0.792  0.792  0.903  1.000
+0007_vid_day06     134     93     84  0.634  0.625  0.802  0.793  0.740  0.903  0.627  0.855  1.000
+0013_vid            57     55     39  0.582  0.593  0.786  0.768  0.696  0.709  0.684  0.809  1.000
+0018_vid            48     44     34  0.678  0.696  0.761  0.761  0.739  0.773  0.708  0.900  1.000
+0031_vid            64     30     22  0.336  0.319  0.617  0.596  0.468  0.733  0.344  0.732  1.000
+0037_vid           111    103     79  0.695  0.693  0.832  0.822  0.738  0.767  0.712  0.852  1.000
+
+--- actionformer_fused ---
+video_id          n_gt n_pred  TP@50    mAP  AP@50  F1@10  F1@25  F1@50 Prec50  Rec50  FrmF1  Dir50
+0002_vid            53     40     27  0.550  0.590  0.688  0.688  0.581  0.675  0.509  0.877  1.000
+0007_vid_day05     101    120     87  0.704  0.797  0.833  0.833  0.787  0.725  0.861  0.859  1.000
+0007_vid_day06     134    106     91  0.638  0.652  0.808  0.808  0.758  0.858  0.679  0.878  1.000
+0013_vid            57     51     34  0.555  0.519  0.815  0.796  0.630  0.667  0.596  0.844  1.000
+0018_vid            48     93     41  0.780  0.803  0.596  0.596  0.582  0.441  0.854  0.835  1.000
+0031_vid            64     26     19  0.290  0.260  0.533  0.511  0.422  0.731  0.297  0.747  1.000
+0037_vid           111     79     63  0.541  0.510  0.779  0.779  0.663  0.797  0.568  0.803  1.000
+
+--- ensemble ---
+video_id          n_gt n_pred  TP@50    mAP  AP@50  F1@10  F1@25  F1@50 Prec50  Rec50  FrmF1  Dir50
+0002_vid            53     48     33  0.646  0.608  0.772  0.772  0.653  0.688  0.623  0.889  1.000
+0007_vid_day05     101    114     84  0.788  0.843  0.828  0.819  0.781  0.737  0.832  0.902  1.000
+0007_vid_day06     134     95     88  0.620  0.629  0.803  0.803  0.769  0.926  0.657  0.838  1.000
+0013_vid            57     44     36  0.615  0.603  0.792  0.792  0.713  0.818  0.632  0.873  1.000
+0018_vid            48     52     39  0.788  0.808  0.780  0.780  0.780  0.750  0.812  0.927  1.000
+0031_vid            64     30     23  0.363  0.310  0.638  0.617  0.489  0.767  0.359  0.746  1.000
+0037_vid           111    101     75  0.656  0.651  0.830  0.821  0.708  0.743  0.676  0.824  1.000
+
+4. REAL-TIME STREAMING PARITY (StreamingEnsembleDetector, X = 2000, 3000, 10000 frames vs Full Video)
+  0002_vid (full): {'n_pred': 48, 'F1_50': 0.6535, 'mAP': 0.6456, 'frame_f1': 0.8894}
+    chunk X= 2000: {'n_pred': 48, 'F1_50': 0.6535, 'mAP': 0.6456, 'frame_f1': 0.8894, 'abs_diff_F1_50': 0.0, 'abs_diff_frame_f1': 0.0}
+    chunk X= 3000: {'n_pred': 48, 'F1_50': 0.6535, 'mAP': 0.6456, 'frame_f1': 0.8894, 'abs_diff_F1_50': 0.0, 'abs_diff_frame_f1': 0.0}
+    chunk X=10000: {'n_pred': 48, 'F1_50': 0.6535, 'mAP': 0.6456, 'frame_f1': 0.8894, 'abs_diff_F1_50': 0.0, 'abs_diff_frame_f1': 0.0}
+  0031_vid (full): {'n_pred': 30, 'F1_50': 0.4894, 'mAP': 0.3633, 'frame_f1': 0.7461}
+    chunk X= 2000: {'n_pred': 30, 'F1_50': 0.4894, 'mAP': 0.3633, 'frame_f1': 0.7461, 'abs_diff_F1_50': 0.0, 'abs_diff_frame_f1': 0.0}
+    chunk X= 3000: {'n_pred': 30, 'F1_50': 0.4894, 'mAP': 0.3633, 'frame_f1': 0.7461, 'abs_diff_F1_50': 0.0, 'abs_diff_frame_f1': 0.0}
+    chunk X=10000: {'n_pred': 30, 'F1_50': 0.4894, 'mAP': 0.3633, 'frame_f1': 0.7461, 'abs_diff_F1_50': 0.0, 'abs_diff_frame_f1': 0.0}
+
+5. OFFLINE POSE ERROR TAXONOMY (vs. pairs_raw/*.parquet, diagnostic only)
+--- 7-Fold LOVO Totals (7 dev videos) ---
+  lgbm_hmm            : TOTAL_FP={'partial_iou_0p1_0p5': 54, 'close_pair_le180px': 22, 'far_or_solo': 31} | TOTAL_FN={'partial_iou_0p1_0p5': 52, 'short_le5s': 36, 'med_5_15s': 81, 'long_gt15s': 16}
+  bilstm_crf          : TOTAL_FP={'partial_iou_0p1_0p5': 58, 'close_pair_le180px': 30, 'far_or_solo': 25} | TOTAL_FN={'partial_iou_0p1_0p5': 68, 'short_le5s': 32, 'med_5_15s': 75, 'long_gt15s': 11}
+  actionformer_fused  : TOTAL_FP={'partial_iou_0p1_0p5': 69, 'close_pair_le180px': 24, 'far_or_solo': 60} | TOTAL_FN={'partial_iou_0p1_0p5': 64, 'short_le5s': 37, 'med_5_15s': 81, 'long_gt15s': 18}
+  ensemble            : TOTAL_FP={'partial_iou_0p1_0p5': 102, 'close_pair_le180px': 34, 'far_or_solo': 28} | TOTAL_FN={'partial_iou_0p1_0p5': 59, 'short_le5s': 33, 'med_5_15s': 72, 'long_gt15s': 12}
+
+--- Holdout 0028_vid ---
+  lgbm_hmm            : TP@50=65/83 | FP={'partial_iou_0p1_0p5': 12, 'close_pair_le180px': 6, 'far_or_solo': 3} | FN={'partial_iou_0p1_0p5': 17, 'short_le5s': 0, 'med_5_15s': 1, 'long_gt15s': 0}
+  bilstm_crf          : TP@50=69/83 | FP={'partial_iou_0p1_0p5': 9, 'close_pair_le180px': 6, 'far_or_solo': 2} | FN={'partial_iou_0p1_0p5': 13, 'short_le5s': 0, 'med_5_15s': 1, 'long_gt15s': 0}
+  actionformer_fused  : TP@50=58/83 | FP={'partial_iou_0p1_0p5': 19, 'close_pair_le180px': 7, 'far_or_solo': 2} | FN={'partial_iou_0p1_0p5': 22, 'short_le5s': 1, 'med_5_15s': 2, 'long_gt15s': 0}
+  ensemble            : TP@50=66/83 | FP={'partial_iou_0p1_0p5': 11, 'close_pair_le180px': 9, 'far_or_solo': 4} | FN={'partial_iou_0p1_0p5': 16, 'short_le5s': 0, 'med_5_15s': 1, 'long_gt15s': 0}
+
+6. TOP 15 MULTI-SCALE OPTICAL-FLOW + MOG2 FEATURES (LightGBM Gain)
+   1. revs_16p0s                            0.0
+   2. pause_locked_bridge_4s                0.0
+   3. revs_8p0s                             0.0
+   4. orbq_16p0s                            0.0
+   5. log_len_scale                         0.0
+   6. vprox_16p0s                           0.0
+   7. orbq_8p0s                             0.0
+   8. l_abs_sg_8s                           0.0
+   9. vprox_8p0s                            0.0
+  10. drift_8p0s                            0.0
+  11. orbq_4p0s                             0.0
+  12. vprox_4p0s                            0.0
+  13. rnorm_16p0s                           0.0
+  14. drift_16p0s                           0.0
+  15. r_abs_sg_8s                           0.0

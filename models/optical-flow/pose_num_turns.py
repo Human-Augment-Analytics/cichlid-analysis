@@ -44,37 +44,25 @@ MIN_PROXIMITY_PX = 250.0
 POSE_COLS = ['FrameNum', 'orbital_rad', 'centroid_distance_px']
 
 VIDEO_SPECS = [
-    ('vid0002',      '0002_vid_pairs.parquet',       'circling_annotations_vid0002.csv'),
-    ('vid0007-day5', '0007_day05_vid_pairs.parquet', 'circling_annotations_vid0007-day5.csv'),
-    ('vid0007-day6', '0007_day06_vid_pairs.parquet', 'circling_annotations_vid0007-day6.csv'),
-    ('vid013',       '0013_vid_pairs.parquet',       'circling_annotations_vid013.csv'),
-    ('vid0018',      '0018_vid_pairs.parquet',       'circling_annotations_vid0018.csv'),
-    ('vid0028',      '0028_vid_pairs.parquet',       'circling_annotations_vid0028.csv'),
-    ('vid0031',      '0031_vid_pairs.parquet',       'circling_annotations_vid0031.csv'),
-    ('vid0037',      '0037_vid_pairs.parquet',       'circling_annotations_vid0037.csv'),
+    ('0002_vid',       '0002_vid_pairs.parquet',       'circling_annotations_vid0002.csv'),
+    ('0007_vid_day05', '0007_day05_vid_pairs.parquet', 'circling_annotations_vid0007-day5.csv'),
+    ('0007_vid_day06', '0007_day06_vid_pairs.parquet', 'circling_annotations_vid0007-day6.csv'),
+    ('0013_vid',       '0013_vid_pairs.parquet',       'circling_annotations_vid013.csv'),
+    ('0018_vid',       '0018_vid_pairs.parquet',       'circling_annotations_vid0018.csv'),
+    ('0028_vid',       '0028_vid_pairs.parquet',       'circling_annotations_vid0028.csv'),
+    ('0031_vid',       '0031_vid_pairs.parquet',       'circling_annotations_vid0031.csv'),
+    ('0037_vid',       '0037_vid_pairs.parquet',       'circling_annotations_vid0037.csv'),
 ]
 
-INPUT_COL_ALIASES = {
-    'Behavior': 'Primary label/behavior',
-    'Confidence/Notes': 'Annotator comments/notes',
-    '2nd reviewer notes/comments': 'Reviewer comments/notes',
-    '2nd reviewer comments/notes': 'Reviewer comments/notes',
-}
-
-CANONICAL_INPUT_COLS = [
-    'VideoID',
-    'EventID',
-    'StartTime',
-    'EndTime',
-    'Start Frame',
-    'End Frame',
-    'Primary label/behavior',
-    'Rotation direction',
-    'No. of turns/circles',
-    'Event Location',
-    'Secondary label/behavior',
-    'Annotator comments/notes',
-    'Reviewer comments/notes',
+OUTPUT_COLS = [
+    'video',
+    'event_id',
+    'start_frame',
+    'end_frame',
+    'start_time',
+    'end_time',
+    'gt_turns',
+    'predicted_turns',
 ]
 
 
@@ -175,18 +163,18 @@ def predict_from_pose(df_pose: pd.DataFrame, start: int, end: int,
 
 def load_annotations_df(ann_csv: Path, video_id: str | None = None) -> pd.DataFrame:
     df = pd.read_csv(ann_csv)
-    df.columns = [INPUT_COL_ALIASES.get(c.strip(), c.strip()) for c in df.columns]
-    df = df.dropna(subset=['EventID', 'Start Frame', 'End Frame']).copy()
-    df['Start Frame'] = df['Start Frame'].astype(int)
-    df['End Frame'] = df['End Frame'].astype(int)
-    df['Rotation direction'] = df['Rotation direction'].astype(str).str.strip()
-    for col in CANONICAL_INPUT_COLS:
-        if col not in df.columns:
-            df[col] = np.nan
-    df = df[CANONICAL_INPUT_COLS].reset_index(drop=True)
-    if video_id is not None:
-        df.insert(0, 'video_id', video_id)
-    return df
+    df.columns = [c.strip() for c in df.columns]
+    df = df.dropna(subset=['EventID', 'Start Frame', 'End Frame', 'No. of turns/circles']).copy()
+    out = pd.DataFrame({
+        'video': video_id if video_id is not None else ann_csv.stem,
+        'event_id': df['EventID'].astype(str).str.strip(),
+        'start_frame': df['Start Frame'].astype(int),
+        'end_frame': df['End Frame'].astype(int),
+        'start_time': df['StartTime'].astype(str).str.strip(),
+        'end_time': df['EndTime'].astype(str).str.strip(),
+        'gt_turns': df['No. of turns/circles'].astype(float),
+    }).reset_index(drop=True)
+    return out
 
 
 def score_video(pose_parquet: Path, ann_csv: Path,
@@ -202,19 +190,18 @@ def score_video(pose_parquet: Path, ann_csv: Path,
 
     gt_df = load_annotations_df(ann_csv, video_id=video_id)
     if event_id is not None:
-        gt_df = gt_df[gt_df['EventID'].astype(str) == event_id].reset_index(drop=True)
+        gt_df = gt_df[gt_df['event_id'] == event_id].reset_index(drop=True)
         if gt_df.empty:
             raise ValueError(f'EventID {event_id!r} not found in {ann_csv}')
 
-    pred_turns, pred_dirs = [], []
+    pred_turns = []
     t0 = time.perf_counter()
     for _, r in gt_df.iterrows():
-        pred = predict_from_pose(df_pose, int(r['Start Frame']), int(r['End Frame']),
+        pred = predict_from_pose(df_pose, int(r['start_frame']), int(r['end_frame']),
                                  sign_is_cw=sign_is_cw)
         pred_turns.append(pred['pred_num_turns'])
-        pred_dirs.append(pred['pred_direction'])
         if verbose and event_id is not None:
-            print(f"{r['EventID']}  GT={r['No. of turns/circles']} {r['Rotation direction']}  "
+            print(f"{r['event_id']}  GT={r['gt_turns']}  "
                   f"PRED={pred['pred_num_turns']} {pred['pred_direction']}")
     dt = time.perf_counter() - t0
     if verbose:
@@ -222,9 +209,8 @@ def score_video(pose_parquet: Path, ann_csv: Path,
         print(f'[score] {tag:<14s}  {len(gt_df):>3d} events in {dt*1000:5.0f} ms '
               f'({dt/max(1, len(gt_df))*1000:.1f} ms/event)')
 
-    gt_df['pred_num_turns'] = pred_turns
-    gt_df['pred_direction'] = pred_dirs
-    return gt_df
+    gt_df['predicted_turns'] = pred_turns
+    return gt_df[OUTPUT_COLS]
 
 
 # -----------------------------------------------------------------------------

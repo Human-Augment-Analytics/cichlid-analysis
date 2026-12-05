@@ -127,7 +127,7 @@ direction even when its quantized magnitude is 0.
 |---|---|---|---|
 | **Rotation direction** | ✅ 100 % (658/658) | ✅ 99.8 % (657/658) | ✅ 100 % on small sample |
 | **Number of turns** | — (under-counts 5-10×) | ✅ MAE 0.45 (< 3: 0.31, 3–6: 0.46, > 6: 0.68), 99.1 % within 2 | ✅ MAE ~0 on small sample |
-| **Span start / end** | mAP = 0.63 over tIoUs {0.1, 0.3, 0.5, 0.7} | ⚠️ not yet | 🚧 TODO via OF-on-masks → TAL |
+| **Span start / end** | ✅ F1@50 = 0.700 (7-vid LOVO) / **0.768** (holdout), mAP = 0.646 / **0.792** | ⚠️ not yet | 🚧 TODO via OF-on-masks → TAL |
 | **Dense per-frame features for TAL** | — | — | ✅ via `sam2_of_features.py` |
 
 
@@ -229,40 +229,23 @@ under-counts by 5-10 × on cichlid footage, because Farneback at
 bodies. Documented but not recommended for production — use Method B or C
 for turn counting.
 
-### 3.3 Span detection (both methods)
+### 3.3 Span detection (Method A — pose-free calibrated models)
 
-Still an open problem. Evaluated on one hour of `vid0007_day05`
-(34 GT events) using the rule-based event proposer in `detect.py` and
-the event-level metrics in `evaluate.py`, at the detector's native
-`frame_stride = 1` (full 30 fps).
+Evaluated across **all 80 hours of overhead footage** (`70 h` / `568` merged GT segments in 7-fold leave-one-video-out cross-validation on the 7 development videos, plus `10 h` / `83` merged GT segments on the locked holdout video `0028_vid`). All 4 retained models operate strictly on pose-free 30-fps Optical-Flow + MOG2 features (`extract_features.py` → `multiscale_features.py`) with causal fixed-tick (`10 s`) per-tank active-logit calibration:
 
-Standard TAL (Temporal Action Localization) practice reports mAP as the
-mean of AP over tIoU thresholds `{0.1, 0.3, 0.5, 0.7}` — the 0.9
-threshold is rarely included because sub-frame boundary precision is
-below what most detectors achieve.
+| Calibrated model | 7-Fold LOVO `mAP` | 7-Fold LOVO `F1@50` | 7-Fold LOVO `FrmF1` | Holdout `0028` `mAP` | Holdout `0028` `F1@50` | Holdout `0028` `FrmF1` | `Dir@50` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **`lgbm_hmm`** (`LightGBM 16s+4s + HMM`) | **0.646** | **0.700** | 0.852 | 0.713 | 0.696 | 0.828 | **100 %** |
+| **`ensemble`** (`LGBM + BiLSTM + ActionFormer`) | 0.639 | 0.699 | **0.857** | 0.746 | 0.707 | 0.836 | **100 %** |
+| **`bilstm_crf`** (`BiLSTM + Linear-Chain CRF`) | 0.630 | 0.680 | 0.850 | **0.792** | **0.768** | **0.867** | **100 %** |
+| **`actionformer_fused`** (`ActionFormer + WBF`) | 0.580 | 0.632 | 0.835 | 0.652 | 0.675 | 0.813 | **100 %** |
 
-| metric | value |
-|---|---:|
-| **mAP** (mean over tIoU ∈ {0.1, 0.3, 0.5, 0.7}) | **0.629** |
-| AP @ tIoU = 0.1 | 0.887 |
-| AP @ tIoU = 0.3 | 0.792 |
-| AP @ tIoU = 0.5 | 0.597 |
-| AP @ tIoU = 0.7 | 0.238 |
-| F1 @ tIoU = 0.1 | 0.607 |
-| F1 @ tIoU = 0.5 | 0.429 |
-| F1 @ tIoU = 0.9 | 0.107 |
-| Segmental edit score (direction-aware) | 0.436 |
+**Key highlights:**
+- **Cross-tank generalisation**: Causal per-tank active-logit calibration aligns zoomed bower tanks (`0002_vid`, `0018_vid`) and wide-angle tanks (`0031_vid`, `0028_vid`) without target labels; `lgbm_hmm` and `ensemble` achieve `F1@50 ≥ 0.65` on **6 / 7** development videos (`0.700` mean), and all 4 models achieve `F1@50 = 0.675–0.768` (`F1@10 = 0.850–0.892`) on the 10-hour holdout `0028_vid`.
+- **Decoupled direction**: Rotation direction on every detected span is scored via `detect.direction_on_span`, maintaining **100.0 %** direction accuracy (`Dir@50 = 1.000`) across all 4 models on both LOVO and holdout splits.
+- **Exact real-time streaming parity**: `StreamingEnsembleDetector` processes incoming chunks of `X = 2000, 3000, 10000` frames in bounded `O(1)` memory with `0.0000` difference in `F1@50` and `Frame F1` vs. full-video execution (`< 1.3 GB` peak VRAM).
 
-The sharp drop from AP@0.3 → AP@0.7 is the expected failure mode for
-pose-free Optical Flow: events are localised well enough to overlap,
-but boundaries drift by ~1 s because the sign-consistency window has
-~2 s inertia. Span detection on more than one video requires per-video
-calibration of the `activity_area_range` filter; see Section 7.4.
-
-Working Method C plan: compute dense Optical Flow features on SAM 2
-masks (via `sam2_of_features.py`), feed the per-frame feature stream to
-an ActionFormer-style TAL model. Mask-level flow is far cleaner than
-whole-frame flow and should push mAP@0.5 materially above 0.6.
+Full per-video tables, `AP@{10,30,50,70}` breakdowns, streaming parity logs, and offline `pairs_raw` error taxonomies are in `outputs/optical-flow/span_detection/summary.txt`.
 
 
 ## 4. Which method to use — decision cheat sheet
@@ -309,9 +292,15 @@ models/optical-flow/
   README.md               # this file
   requirements.txt        # pip deps (SAM 2 / DINO are optional extras)
 
-  # --- Method A: Optical Flow direction ---
-  flow.py                 # Farneback + per-frame flow features
-  detect.py               # event proposer + direction + num_turns stub
+  # --- Method A: Optical Flow direction & calibrated span detection ---
+  flow.py                 # Farneback + MOG2 ROI + per-frame flow features
+  extract_features.py     # batch 30-fps feature parquet extractor (<=2 workers)
+  multiscale_features.py  # causal tank calibrator + 98 multi-scale/pause features
+  lgbm_hmm.py             # calibrated Multi-Scale LightGBM + 2-state sticky HMM
+  sequence_models.py      # calibrated BiLSTM+CRF & ActionFormer-fused localizers
+  ensemble_detector.py    # calibrated 3-model ensemble + O(1) chunk streamer
+  train_eval_spans.py     # 7-fold LOVO & holdout CLI for the 4 calibrated models
+  detect.py               # rule event proposer + direction_on_span
   evaluate.py             # mAP, F1@k, edit score, direction accuracy
   pipeline.py             # single-video span + direction pipeline
   run_videos.py           # batch over a folder of videos + annots
@@ -341,10 +330,11 @@ ground_truth_annotations/
   finalized_annotations/            # circling_annotations_vid<id>.csv per video
 
 outputs/optical-flow/
+  features/                         # per-video .parquet + .calibration.json (git-ignored)
+  span_detection/                   # 4 calibrated span models: predictions/ + summary.txt
   direction_only/                   # Method A consolidated direction outputs
   num-turns/                        # Method B consolidated CSV + summary.txt
   sam2/                             # Method C per-event overlays + centroids
-  results/                          # per-video span-detection outputs
 ```
 
 
@@ -368,11 +358,24 @@ decode mp4 files. For Method C: CUDA 12.1+ and an NVIDIA GPU — see
 Section 7.3 for VRAM requirements (minimum 12 GB for real-time
 streaming; less works for batch / research use with CPU-offload flags).
 
-### 6.2 Method A — Optical Flow direction evaluation across all videos
+### 6.2 Method A — Optical Flow direction & calibrated span detection
 
-Open `direction_eval.ipynb` and Run All. Writes
+Open `direction_eval.ipynb` and Run All to write
 `outputs/optical-flow/direction_only/all_videos_direction.csv` and
 `all_videos_metrics.json`.
+
+**Span-detection prerequisite (`outputs/optical-flow/features/`):** Because full-video feature caches are excluded from git (`outputs/optical-flow/features/*`), copy all pre-extracted `<video_id>.parquet` and `<video_id>.calibration.json` files into `outputs/optical-flow/features/` before running the span-detection models (or generate them directly from the raw `.mp4` videos with `extract_features.py` below):
+
+```bash
+# Optional — only needed if .parquet and .calibration.json files are not yet in outputs/optical-flow/features/:
+python -B models/optical-flow/extract_features.py --skip-existing
+
+# 7-fold leave-one-video-out across the 7 development videos:
+python -B models/optical-flow/train_eval_spans.py --mode lovo
+
+# Holdout evaluation on 0028_vid (trained on all 7 development videos):
+python -B models/optical-flow/train_eval_spans.py --mode holdout
+```
 
 ### 6.3 Method B — Pose num_turns + direction
 
@@ -510,15 +513,13 @@ real-time. Not recommended for streaming deployment.
 
 ### 7.4 Open work
 
-- **Stream + stitcher implementation** (the dashed boxes above).
+- **Cross-method Method A + Method C stream consolidator** (Method A's `O(1)` chunk streamer `StreamingEnsembleDetector` is implemented; integrating live Method C SAM 2 turn counts into the same stream remains open).
 - **DINO pair-geometry trigger**: NMS + separation gate already in
   `sam2_dino_init.py`; needs to be extended to a persistence gate
   across multiple DINO samples before engaging SAM 2.
 - **TAL span model** on dense Method C flow features
   (`sam2_of_features.py` already emits the right per-frame feature
   vector; needs an ActionFormer / BMN / G-TAD head).
-- **Span-detection generalisation in Method A** via per-video calibration
-  of the `activity_area_range` filter.
 
 
 ## 8. Dependencies
